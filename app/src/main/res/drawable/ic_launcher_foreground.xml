@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Curva a campana con pallina, su area sicura dell'icona adattiva (108dp) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M30,72 C40,72 44,40 54,40 C64,40 68,72 78,72"
+        android:strokeWidth="4"
+        android:strokeColor="#F48FB1"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M30,36 L30,74 M78,36 L78,74"
+        android:strokeWidth="3"
+        android:strokeColor="#F8BBD0"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M54,33 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0"
+        android:fillColor="#FFFFFF" />
+</vector>
