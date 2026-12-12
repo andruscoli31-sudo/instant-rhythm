@@ -8,6 +8,9 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.MediaStore
 import android.util.Base64
 import android.view.WindowManager
@@ -101,6 +104,28 @@ class MainActivity : Activity() {
                 } catch (e: ActivityNotFoundException) {
                     Toast.makeText(this@MainActivity, "Nessuna app disponibile per condividere", Toast.LENGTH_LONG).show()
                 }
+            }
+        }
+
+        /** Vibrazione: "60" = una vibrazione di 60 ms; "70,60,70" = vibra, pausa, vibra (ms). */
+        @JavascriptInterface
+        fun vibrate(pattern: String) {
+            try {
+                val times = pattern.split(",").map { it.trim().toLong() }
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    getSystemService(VIBRATOR_SERVICE) as Vibrator
+                }
+                if (times.size == 1) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(times[0], VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    // il primo valore del vettore Android è la pausa iniziale: 0, poi vibra/pausa alternati
+                    vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0) + times.toLongArray(), -1))
+                }
+            } catch (e: Exception) {
+                // vibrazione non disponibile: ignorata
             }
         }
 
