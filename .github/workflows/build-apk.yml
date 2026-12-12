@@ -14,6 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Controlla che le due copie della pagina coincidano
+        run: cmp index.html app/src/main/assets/index.html
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
