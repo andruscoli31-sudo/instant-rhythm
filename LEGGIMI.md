@@ -37,6 +37,18 @@ I dati salvati restano.
 
 ## Note
 
-- L'export Excel scarica la sua libreria da internet: senza connessione usa "Copia tutte".
+- L'export Excel funziona senza internet: la libreria è il file `xlsx.full.min.js` (radice e assets, devono coincidere).
+- L'app non ha il permesso INTERNET: tutto resta sul telefono.
 - Copia e condividi aprono il menu di condivisione del telefono (WhatsApp, mail, appunti).
 - Il file Excel viene salvato nella cartella Download.
+
+## Google Play
+
+- Ogni compilazione pubblica nelle Releases anche `instant-rhythm-play-NON-FIRMATO.aab`.
+- Prima di caricarlo su Play Console va firmato con la **chiave di caricamento** (`instant-rhythm-upload.jks`),
+  che NON sta in questo repository e va conservata in un posto sicuro insieme alla sua password:
+  `jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore instant-rhythm-upload.jks file.aab upload`
+- A ogni nuova versione aumenta `versionCode` in `app/build.gradle.kts`.
+- Informativa sulla privacy: `privacy.html` (con GitHub Pages: `https://andruscoli31-sudo.github.io/instant-rhythm/privacy.html`).
+- La versione del Play Store ha una firma diversa dall'APK di prova: per passare dall'una all'altra bisogna disinstallare,
+  e i dati salvati sul telefono si perdono. Prima esporta o copia ciò che serve.
