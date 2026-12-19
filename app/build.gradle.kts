@@ -5,17 +5,19 @@ plugins {
 
 android {
     namespace = "it.instantrhythm.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "it.instantrhythm.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 3
-        versionName = "3.0"
+        targetSdk = 36
+        versionCode = 4
+        versionName = "1.0"
     }
 
-    // Chiave di firma fissa: gli aggiornamenti si installano sopra l'app senza perdere i dati.
+    // Chiave di prova (solo per l'APK da installare a mano): gli aggiornamenti si installano sopra senza perdere i dati.
+    // NON è la chiave del Play Store: il bundle .aab per Google Play esce senza firma e va firmato con la chiave di caricamento,
+    // che non sta in questo repository.
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug.keystore")
@@ -28,7 +30,12 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            isDebuggable = false
         }
+    }
+
+    lint {
+        abortOnError = false   // il rapporto viene salvato tra gli artifact senza fermare la compilazione
     }
 
     compileOptions {

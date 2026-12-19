@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -13,14 +15,21 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.MediaStore
 import android.util.Base64
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
+import android.window.OnBackInvokedDispatcher
 import androidx.webkit.WebViewAssetLoader
 import java.io.File
 import java.io.IOException
@@ -33,6 +42,7 @@ import java.io.IOException
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
+    private lateinit var root: FrameLayout
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,7 +54,13 @@ class MainActivity : Activity() {
             .build()
 
         webView = WebView(this)
-        setContentView(webView)
+        // La pagina sta dentro un contenitore che lascia libero lo spazio di barra di stato,
+        // barra di navigazione, fotocamera e tastiera (Android 15+ disegna l'app a tutto schermo).
+        root = FrameLayout(this)
+        root.addView(webView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+        setupSystemBars()
+        setupBack()
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -56,6 +72,13 @@ class MainActivity : Activity() {
         }
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
+            // Se il motore della pagina si chiude (poca memoria), si riapre l'app invece di andare in crash.
+            // I dati sono nel telefono e la sessione in corso viene salvata ogni secondo.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                recreate()
+                return true
+            }
+
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 assetLoader.shouldInterceptRequest(request.url)
 
@@ -72,6 +95,70 @@ class MainActivity : Activity() {
         }
         webView.addJavascriptInterface(Bridge(), "AndroidBridge")
         webView.loadUrl("https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/index.html")
+    }
+
+    /** Barre di sistema: colori uguali alla pagina, icone leggibili, contenuto mai coperto. */
+    private fun setupSystemBars() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            @Suppress("DEPRECATION")
+            window.statusBarColor = Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.TRANSPARENT
+            root.setOnApplyWindowInsetsListener { v, insets ->
+                val b = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
+                )
+                v.setPadding(b.left, b.top, b.right, b.bottom)
+                WindowInsets.CONSUMED
+            }
+        }
+        applyBarStyle(dark = isNight())
+    }
+
+    private fun isNight(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** dark = sfondo scuro con icone chiare (tema scuro o sezione Ritmo); altrimenti sfondo bianco, icone scure. */
+    private fun applyBarStyle(dark: Boolean) {
+        val bg = if (dark) Color.parseColor(if (isNight()) "#121216" else "#111116") else Color.WHITE
+        root.setBackgroundColor(bg)
+        window.decorView.setBackgroundColor(bg)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (dark) 0 else light, light)
+        } else {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = bg
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = bg
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (dark) 0 else
+                (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyBarStyle(dark = isNight())   // cambio tema chiaro/scuro con l'app aperta
+    }
+
+    /** Tasto o gesto Indietro: prima naviga dentro l'app, poi la manda in secondo piano. */
+    private fun setupBack() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { handleBack() }
+        }
+    }
+
+    @Deprecated("Usato solo fino ad Android 12L; dalle versioni successive vale setupBack()")
+    override fun onBackPressed() {
+        handleBack()
+    }
+
+    private fun handleBack() {
+        webView.evaluateJavascript("(window.irBack && window.irBack()) ? 'si' : 'no'") { result ->
+            if (result != "\"si\"") moveTaskToBack(true)
+        }
     }
 
     override fun onPause() {
@@ -127,6 +214,12 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 // vibrazione non disponibile: ignorata
             }
+        }
+
+        /** La pagina segnala se è aperta la sezione Ritmo (scura): le barre di sistema si adeguano. */
+        @JavascriptInterface
+        fun setBars(mode: String) {
+            runOnUiThread { applyBarStyle(dark = mode == "dark" || isNight()) }
         }
 
         @JavascriptInterface
