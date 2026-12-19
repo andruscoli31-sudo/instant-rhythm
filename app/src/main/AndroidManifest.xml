@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Internet serve solo per la libreria dell'export Excel -->
-    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Nessun accesso a internet: la pagina e la libreria Excel sono dentro l'app. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application

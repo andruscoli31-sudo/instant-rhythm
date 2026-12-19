@@ -1,4 +1,4 @@
-name: Compila APK
+name: Compila APK e bundle per Google Play
 
 on:
   push:
@@ -14,8 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Controlla che le due copie della pagina coincidano
-        run: cmp index.html app/src/main/assets/index.html
+      - name: Controlla che le copie della pagina coincidano
+        run: |
+          cmp index.html app/src/main/assets/index.html
+          cmp xlsx.full.min.js app/src/main/assets/xlsx.full.min.js
 
       - uses: actions/setup-java@v4
         with:
@@ -24,23 +26,31 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Compila l'APK
+      - name: Compila APK di prova e bundle per il Play Store
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleDebug bundleRelease lintRelease --no-daemon --stacktrace
+          cp app/build/outputs/bundle/release/app-release.aab instant-rhythm-play-NON-FIRMATO.aab
 
-      - name: Conserva l'APK tra gli artifact della compilazione
+      - name: Conserva i file tra gli artifact della compilazione
         uses: actions/upload-artifact@v4
         with:
-          name: instant-rhythm-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: instant-rhythm
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            instant-rhythm-play-NON-FIRMATO.aab
+            app/build/reports/lint-results-release.html
 
-      - name: Pubblica l'APK nelle Releases
+      - name: Pubblica nelle Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
           name: Instant Rhythm ${{ github.run_number }}
-          body: "Scarica app-debug.apk qui sotto e aprilo sul telefono per installarlo."
-          files: app/build/outputs/apk/debug/app-debug.apk
+          body: |
+            - app-debug.apk: da installare a mano sul telefono (prove).
+            - instant-rhythm-play-NON-FIRMATO.aab: bundle per Google Play, da firmare con la chiave di caricamento prima di caricarlo.
+          files: |
+            app/build/outputs/apk/debug/app-debug.apk
+            instant-rhythm-play-NON-FIRMATO.aab
