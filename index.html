@@ -491,7 +491,7 @@ input[type=text] { width: 100%; font-size: 16px; }
       box.appendChild(el("div", { class: "row" }, [
         el("div", { class: "main", onclick: () => { overlay = { type: "folder", id: f.id }; render(); } }, [
           el("div", { text: f.name, style: { fontWeight: "600" } }),
-          el("div", { class: "sub", text: count + " sessioni" })
+          el("div", { class: "sub", text: count + (count === 1 ? " sessione" : " sessioni") })
         ])
       ]));
     });
