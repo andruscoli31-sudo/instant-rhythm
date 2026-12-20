@@ -8,7 +8,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "it.instantrhythm.app"
+        applicationId = "com.brus_co.instantrithm"
         minSdk = 26
         targetSdk = 36
         versionCode = 4
