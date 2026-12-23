@@ -11,8 +11,8 @@ android {
         applicationId = "com.brus_co.instantrithm"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.0"
+        versionCode = 6
+        versionName = "1.1"
     }
 
     // Chiave di prova (solo per l'APK da installare a mano): gli aggiornamenti si installano sopra senza perdere i dati.
