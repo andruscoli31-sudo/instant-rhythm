@@ -1,7 +1,7 @@
 # Instant Rhythm: app Android
 
-Questa app contiene la versione completa: Intervallo, Gruppi di tocchi, cartelle pazienti,
-Ritmo e sincronia (metronomo, sincronia, bilaterale) e Respiro.
+Questa app contiene la versione completa: Intervallo e Internal Rhythm (gruppi di tocchi) con training
+della stabilità ritmica, cartelle pazienti, External Rhythm (Ritmo e sincronia: metronomo, sincronia, bilaterali) e Respiro.
 La pagina dell'app è in `app/src/main/assets/index.html`.
 
 ## Generare l'APK
