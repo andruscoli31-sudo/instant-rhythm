@@ -141,6 +141,19 @@ input[type=text] { width: 100%; font-size: 16px; }
 .gauge.wait { background: var(--btn); }
 .gauge .fill { position: absolute; top: 0; bottom: 0; left: 0; background: var(--c); }
 .stabmsg { margin-top: 10px; font-size: 16px; font-weight: 700; text-align: center; min-height: 1.3em; padding: 0 12px; }
+/* Novità dopo un aggiornamento */
+.modal.news { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.news-top { flex: none; padding: 20px 18px 16px; background: linear-gradient(120deg, #ffd54f, #9ccc65 60%, #66bb6a); color: #14260f; }
+.news-top h3 { margin: 0; font-size: 23px; font-weight: 800; }
+.news-top div { margin-top: 3px; font-size: 14px; font-weight: 600; }
+.news-list { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 18px 8px; touch-action: pan-y; }
+.news-v { margin: 14px 0 2px; font-size: 13px; font-weight: 700; color: var(--on-var); }
+.news-item { display: flex; gap: 12px; padding: 9px 0; }
+.news-ico { flex: none; width: 42px; height: 42px; border-radius: 13px; display: flex; align-items: center; justify-content: center; font-size: 21px; color: #1a1a1a; }
+.news-item b { font-size: 15px; }
+.news-item .sub { margin-top: 2px; line-height: 1.4; }
+.news-foot { flex: none; padding: 12px 18px 16px; }
+.news-foot .txt { width: 100%; min-height: 48px; }
 .errflash { position: fixed; inset: 0; z-index: 30; background: rgba(229,57,53,.85); pointer-events: none; }
 @media (orientation: landscape) and (max-height: 600px) {
   .view.detail { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto auto; }
@@ -357,6 +370,43 @@ input[type=text] { width: 100%; font-size: 16px; }
     if (f === "vibration" || f === "both") {
       try { if (navigator.vibrate) navigator.vibrate(20); } catch (e) {}
     }
+  }
+
+  // ---------- Novità ----------
+  // A ogni nuova versione aggiungi in cima una voce con lo stesso numero di versionName (app/build.gradle.kts).
+  // Dopo un aggiornamento la schermata compare una volta sola, con tutte le versioni non ancora viste.
+  const NEWS = [
+    { v: "1.3", items: [
+      ["✨", "#ffe082", "Le novità in primo piano", "Dopo ogni aggiornamento questa schermata ti mostra che cosa è cambiato."]
+    ] },
+    { v: "1.2", items: [
+      ["🎯", "#a5d6a7", "Stabilità ritmica", "In Intervallo e Internal Rhythm i primi battiti fissano il tuo ritmo di riferimento. Se poi esci dalla tolleranza, l'app te lo segnala con un lampo rosso e un suono."],
+      ["🎚️", "#ffcc80", "Tolleranza e battiti a scelta", "Regoli la tolleranza dall'1 al 100% e quanti battiti usare per la media. I risultati finiscono nelle statistiche."],
+      ["🥁", "#c5e1a5", "External Rhythm", "Ritmo e sincronia ha un nuovo nome e un metronomo più compatto."],
+      ["🌬️", "#f8bbd0", "Respiro ha la sua scheda", "Lo apri direttamente dalla schermata iniziale."]
+    ] }
+  ];
+  const NEWS_KEY = "ir_novita_vista";
+  function versionAfter(a, b) {
+    const x = a.split(".").map(Number), y = b.split(".").map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; }
+    return false;
+  }
+  // Prima della 1.3 la versione vista non veniva salvata: si distingue un aggiornamento da una prima installazione.
+  function wasUpdated() {
+    const AB = androidBridge();
+    try { if (AB && AB.isUpdated) return AB.isUpdated(); } catch (e) {}
+    try { return Object.keys(localStorage).some(k => k.startsWith("ir_") || k.startsWith("ritmo_")); } catch (e) { return false; }
+  }
+  function pendingNews() {
+    let seen = null;
+    try {
+      seen = localStorage.getItem(NEWS_KEY);
+      if (!seen && wasUpdated()) seen = "1.1";
+      localStorage.setItem(NEWS_KEY, NEWS[0].v);
+      if (localStorage.getItem(NEWS_KEY) !== NEWS[0].v) return [];
+    } catch (e) { return []; }   // se non si può salvare, meglio non mostrarla a ogni avvio
+    return seen ? NEWS.filter(n => versionAfter(n.v, seen)) : [];
   }
 
   // ---------- Stato UI ----------
@@ -811,6 +861,7 @@ input[type=text] { width: 100%; font-size: 16px; }
     else if (t === "table") content = tableModal(overlay.id, overlay.back, close);
     else if (t === "rename") content = renameModal(overlay.id, overlay.back);
     else if (t === "newfolder") content = newFolderModal(close);
+    else if (t === "news") content = newsModal(overlay.list, close);
     if (!content) { overlay = null; return; }
     bg.appendChild(content);
     root.appendChild(bg);
@@ -970,6 +1021,22 @@ input[type=text] { width: 100%; font-size: 16px; }
     return box;
   }
 
+  function newsModal(list, close) {
+    const body = el("div", { class: "news-list" });
+    list.forEach((n, i) => {
+      if (i) body.appendChild(el("div", { class: "news-v", text: "Dalla versione " + n.v }));
+      n.items.forEach(([ico, bg, title, desc]) => body.appendChild(el("div", { class: "news-item" }, [
+        el("div", { class: "news-ico", "aria-hidden": "true", text: ico, style: { background: bg } }),
+        el("div", {}, [el("b", { text: title }), el("div", { class: "sub", text: desc })])
+      ])));
+    });
+    return el("div", { class: "modal news", role: "dialog", "aria-modal": "true", "aria-label": "Novità" }, [
+      el("div", { class: "news-top" }, [el("h3", { text: "Novità" }), el("div", { text: "Instant Rhythm " + list[0].v })]),
+      body,
+      el("div", { class: "news-foot" }, [el("button", { class: "txt primary", text: "Ho capito", onclick: close })])
+    ]);
+  }
+
   function newFolderModal(close) {
     const box = el("div", { class: "modal" });
     box.appendChild(el("h3", { text: "Nuova cartella" }));
@@ -1013,6 +1080,8 @@ input[type=text] { width: 100%; font-size: 16px; }
     return false;
   };
 
+  const news = pendingNews();
+  if (news.length) overlay = { type: "news", list: news };
   render();
 })();
 </script>

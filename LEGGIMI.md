@@ -48,7 +48,8 @@ I dati salvati restano.
 - Prima di caricarlo su Play Console va firmato con la **chiave di caricamento** (`instant-rhythm-upload.jks`),
   che NON sta in questo repository e va conservata in un posto sicuro insieme alla sua password:
   `jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore instant-rhythm-upload.jks file.aab upload`
-- A ogni nuova versione aumenta `versionCode` in `app/build.gradle.kts`.
+- A ogni nuova versione aumenta `versionCode` e `versionName` in `app/build.gradle.kts` e aggiungi una voce in cima a `NEWS`
+  in `index.html` con lo stesso numero di versione: è la schermata "Novità" che appare una volta dopo l'aggiornamento.
 - Informativa sulla privacy: `privacy.html` (con GitHub Pages: `https://andruscoli31-sudo.github.io/instant-rhythm/privacy.html`).
 - La versione del Play Store ha una firma diversa dall'APK di prova: per passare dall'una all'altra bisogna disinstallare,
   e i dati salvati sul telefono si perdono. Prima esporta o copia ciò che serve.

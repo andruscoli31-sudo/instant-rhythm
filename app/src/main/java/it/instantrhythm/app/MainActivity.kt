@@ -216,6 +216,15 @@ class MainActivity : Activity() {
             }
         }
 
+        /** true se l'app è stata aggiornata almeno una volta, false se è la prima installazione. */
+        @JavascriptInterface
+        fun isUpdated(): Boolean = try {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            info.lastUpdateTime > info.firstInstallTime
+        } catch (e: Exception) {
+            false
+        }
+
         /** La pagina segnala se è aperta la sezione Ritmo (scura): le barre di sistema si adeguano. */
         @JavascriptInterface
         fun setBars(mode: String) {
