@@ -129,6 +129,14 @@ input[type=text] { width: 100%; font-size: 16px; }
 .stab input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 32px; height: 32px; margin-top: -10px; border-radius: 50%; background: var(--c); border: 4px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .stab input::-moz-range-thumb { box-sizing: border-box; width: 32px; height: 32px; border-radius: 50%; background: var(--c); border: 4px solid #fff; }
 .detail .head .sel { min-width: 0; flex: 0 1 auto; width: auto; text-overflow: ellipsis; }
+@media (max-width: 420px) {
+  .detail .head .title { flex: 1 1 0; min-width: 0; white-space: normal; font-size: 14px; line-height: 1.2; }
+  .detail .head .spacer { display: none; }
+  .detail .head .sel { min-width: 132px; font-size: 13px; }
+}
+@media (max-width: 340px) {
+  .detail .head .sel { min-width: 112px; max-width: 112px; }
+}
 .detail .head .iconbtn { flex: none; }
 .cards .card { padding-top: 34px; }
 .stepper { display: flex; align-items: center; gap: 6px; }
