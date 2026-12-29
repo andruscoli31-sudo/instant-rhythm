@@ -2,11 +2,13 @@ package it.instantrhythm.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
@@ -190,6 +192,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        root.removeView(webView)
         webView.destroy()
         super.onDestroy()
     }
@@ -382,22 +385,43 @@ class MainActivity : Activity() {
     private fun composeEmail(subject: String, body: String): Boolean {
         val mailto = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
         // Alcuni telefoni senza posta hanno un'app di sistema "azione non supportata" che risponde al posto suo.
-        val mailApps = packageManager.queryIntentActivities(mailto, 0).filter { it.activityInfo.packageName != "com.android.fallback" }
+        val mailApps = packageManager.queryIntentActivities(mailto, 0)
+            .filter { it.activityInfo.packageName != "com.android.fallback" }
+            .distinctBy { it.activityInfo.packageName }
         if (mailApps.isEmpty()) return false
-        val intent = if (attachments.isEmpty()) {
-            Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$FEEDBACK_EMAIL?subject=" + Uri.encode(subject) + "&body=" + Uri.encode(body)))
-        } else {
-            // Il "selector" mostra solo le app di posta, che altrimenti sarebbero mescolate a chat e social.
-            Intent(if (attachments.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
-                val types = attachments.map { (contentResolver.getType(it) ?: "image/*").substringBefore('/') }.distinct()
-                type = if (types.size == 1) types[0] + "/*" else "*/*"
-                if (attachments.size == 1) putExtra(Intent.EXTRA_STREAM, attachments[0])
-                else putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(attachments))
-                clipData = ClipData.newRawUri("", attachments[0]).also { c -> attachments.drop(1).forEach { c.addItem(ClipData.Item(it)) } }
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                selector = mailto
-            }
+        if (attachments.isEmpty()) {
+            val link = "mailto:$FEEDBACK_EMAIL?subject=" + Uri.encode(subject) + "&body=" + Uri.encode(body)
+            return openMail(Intent(Intent.ACTION_SENDTO, Uri.parse(link)), subject, body)
         }
+        // Con gli allegati serve SEND, che da solo mostrerebbe anche chat e social. Si manda quindi a un'app di posta precisa.
+        // (Il "selector" mailto, spesso consigliato, da Android 13 viene bloccato.)
+        fun sendTo(packageName: String) = Intent(if (attachments.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
+            val kinds = attachments.map { (contentResolver.getType(it) ?: "image/*").substringBefore('/') }.distinct()
+            type = if (kinds.size == 1) kinds[0] + "/*" else "*/*"
+            if (attachments.size == 1) putExtra(Intent.EXTRA_STREAM, attachments[0])
+            else putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(attachments))
+            clipData = ClipData.newRawUri("", attachments[0]).also { c -> attachments.drop(1).forEach { c.addItem(ClipData.Item(it)) } }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            setPackage(packageName)
+        }
+        val able = mailApps.filter { packageManager.resolveActivity(sendTo(it.activityInfo.packageName), 0) != null }
+        val preferred = packageManager.resolveActivity(mailto, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        val direct = able.singleOrNull() ?: able.find { it.activityInfo.packageName == preferred }
+        if (direct != null) return openMail(sendTo(direct.activityInfo.packageName), subject, body)
+        if (able.isEmpty()) {
+            Toast.makeText(this, "La tua app di posta non accetta allegati da altre app: aggiungili con la graffetta", Toast.LENGTH_LONG).show()
+            return openMail(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$FEEDBACK_EMAIL")), subject, body)
+        }
+        AlertDialog.Builder(this, if (isNight()) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("Scrivi con")
+            .setItems(able.map { it.loadLabel(packageManager) }.toTypedArray()) { _, n ->
+                openMail(sendTo(able[n].activityInfo.packageName), subject, body)
+            }
+            .show()
+        return true
+    }
+
+    private fun openMail(intent: Intent, subject: String, body: String): Boolean {
         intent.putExtra(Intent.EXTRA_EMAIL, arrayOf(FEEDBACK_EMAIL))
         intent.putExtra(Intent.EXTRA_SUBJECT, subject)
         intent.putExtra(Intent.EXTRA_TEXT, body)
