@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Instant Rhythm</title>
+<style>
+/*@includi app.css@*/
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  const VERSIONE = "@VERSIONE@";
+/*@includi comuni/cursore.js@*/
+/*@includi comuni/guida.js@*/
+
+  const MODES = [
+    { id: "interval", label: "Intervallo" },
+    { id: "group", label: "Internal Rhythm", sub: "Gruppi di tocchi" }
+  ];
+  // ---------- Stabilità del ritmo interno ----------
+  const BEATS_MIN = 2, BEATS_MAX = 30;
+  const PALETTE = ["#00897b", "#ef6c00", "#6a1b9a", "#2e7d32"];
+  const RITMO_B64 = "@RITMO_B64@";
+  const NANOS_PER_MIN = 60000000000;
+  const INSIEME_MS = 20;     // due dita appoggiate insieme (entro 20 ms) valgono un tocco solo
+  const SWIPE_PX = 60;
+
+  // ---------- Persistenza (localStorage con fallback in memoria) ----------
+  let memSessions = [], memFolders = [];
+  const memSettings = {};
+  function readJSON(key, fallback) {
+    let v = null;
+    try { v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+    catch (e) { keepCorrupt(key, v); return fallback; }
+  }
+  // Dati illeggibili: copia di sicurezza (una sola volta per chiave) invece di sovrascriverli alla prossima scrittura.
+  const corruptKept = {};
+  function keepCorrupt(key, raw) {
+    if (!raw || corruptKept[key]) return;
+    corruptKept[key] = true;
+    try { localStorage.setItem(key + "_copia_" + Date.now(), raw); } catch (e) {}
+  }
+  let lastWriteWarn = 0;
+  function writeJSON(key, v) {
+    try { localStorage.setItem(key, JSON.stringify(v)); }
+    catch (e) {
+      // memoria del telefono piena o non disponibile: lo si dice invece di perdere i dati in silenzio
+      if (Date.now() - lastWriteWarn > 5000) { lastWriteWarn = Date.now(); setTimeout(() => toast("Salvataggio non riuscito: memoria piena o non disponibile"), 0); }
+    }
+  }
+  const elenco = (key, mem) => { const v = readJSON(key, null); return Array.isArray(v) ? v.filter(x => x && typeof x === "object") : mem; };
+  function loadSessions() { return elenco("ir_sessions", memSessions); }
+  function saveSessions(list) { memSessions = list; writeJSON("ir_sessions", list); }
+  function loadFolders() { return elenco("ir_folders", memFolders); }
+  function saveFolders(list) { memFolders = list; writeJSON("ir_folders", list); }
+  function defaults(id) {
+    return { threshold: id === "group" ? 4 : 1, decimals: 1, color: 0, feedback: "none", defaultName: "Sessione", stab: true, tol: 15, beats: 10 };
+  }
+  function loadSettings(id) {
+    const d = defaults(id), v = { ...d, ...(readJSON("ir_set_" + id, null) || memSettings[id]) };
+    const intero = (k, a, b) => { v[k] = Number.isFinite(v[k]) ? Math.max(a, Math.min(b, Math.round(v[k]))) : d[k]; };
+    if (id === "group") intero("threshold", 2, 10); else v.threshold = 1;
+    intero("decimals", 0, 3); intero("color", 0, PALETTE.length - 1); intero("tol", 1, 100); intero("beats", BEATS_MIN, BEATS_MAX);
+    return v;
+  }
+  function saveSettings(id, s) { memSettings[id] = s; writeJSON("ir_set_" + id, s); }
+
+  // I primi N battiti (intervalli tra due tocchi) fissano il ritmo di riferimento: la loro media.
+  // Da lì in poi ogni intervallo, o la durata di ogni gruppo, è confrontato con quella media: oltre ± tolleranza % è un errore.
+  function newStab() { return { last: null, sum: 0, n: 0, ref: null, judge: false, dev: null, bad: false, ok: 0, err: 0 }; }
+  function stabTap(s, ts) {
+    const b = s.stab;
+    if (s.settings.stab && b.ref === null && b.last !== null && ts > b.last) {
+      b.sum += ts - b.last; b.n++;
+      if (b.n >= s.settings.beats) b.ref = b.sum / b.n;
+    }
+    b.last = ts;
+  }
+  // Restituisce true se l'intervallo (o il gruppo) appena concluso è fuori tolleranza.
+  function stabCheck(s, delta, wasJudged) {
+    const b = s.stab;
+    if (!wasJudged || !s.settings.stab) return false;
+    b.dev = (delta / (b.ref * factor(s)) - 1) * 100;           // + = più lento del riferimento, − = più veloce
+    b.bad = Math.abs(b.dev) > s.settings.tol + 1e-9;
+    if (b.bad) b.err++; else b.ok++;
+    return b.bad;
+  }
+  // Un lampo rosso di 0,5 s; se arriva un altro errore il rosso continua, senza sfarfallio.
+  const ERR_FLASH_MS = 500;
+  let errFlash = null, errTimer = null;
+  function viaLampo() { clearTimeout(errTimer); if (errFlash) errFlash.remove(); errFlash = null; }
+  function stabError() {
+    if (!errFlash) { errFlash = el("div", { class: "errflash" }); document.body.appendChild(errFlash); }
+    clearTimeout(errTimer);
+    errTimer = setTimeout(viaLampo, ERR_FLASH_MS);
+    dissonant();
+  }
+
+  // ---------- Motore: replica di TapRateEngine.kt ----------
+  function makeSection(mode) {
+    return {
+      mode, settings: loadSettings(mode), status: "IDLE",
+      anchor: null, since: 0, rate: null, taps: 0,
+      sessionId: null, sessionName: "", startedAt: 0, values: [], folderId: null,
+      stab: newStab()
+    };
+  }
+  function required(s) { return s.mode === "interval" ? 1 : Math.max(1, s.settings.threshold); }
+  function factor(s) { return s.mode === "interval" ? 1 : Math.max(1, s.settings.threshold); }
+
+  function engineTap(s, ts) {
+    s.taps++;
+    const wasJudged = s.stab.judge;
+    stabTap(s, ts);
+    const judgeNext = s.settings.stab && s.stab.ref !== null;   // si controlla solo ciò che inizia dopo il riferimento
+    if (s.anchor === null) { s.anchor = ts; s.since = 0; s.stab.judge = judgeNext; return; }
+    s.since++;
+    if (s.since < required(s)) return;
+    const delta = ts - s.anchor;
+    s.anchor = ts; s.since = 0; s.stab.judge = judgeNext;
+    if (delta <= 0) return;
+    // Intervallo: 60.000.000.000 / Δt.  Gruppi: N × 60.000.000.000 / Δt (N = soglia).
+    s.rate = factor(s) * NANOS_PER_MIN / delta;
+    s.values.push(s.rate);
+    if (stabCheck(s, delta, wasJudged)) stabError(); else feedback(s);
+    persistSoon(s);
+  }
+  // Durante la registrazione la sessione viene salvata al massimo una volta al secondo:
+  // se il telefono chiude l'app all'improvviso, i valori già calcolati restano.
+  const persistTimers = {};
+  function persistSoon(s) {
+    if (persistTimers[s.mode]) return;
+    persistTimers[s.mode] = setTimeout(() => { persistTimers[s.mode] = null; if (s.status === "RUNNING") persist(s); }, 1000);
+  }
+
+  function start(s) {
+    if (s.status === "RUNNING") return;
+    if (s.status === "IDLE") {
+      s.anchor = null; s.since = 0; s.rate = null; s.taps = 0; s.values = []; s.stab = newStab();
+      s.sessionId = Date.now().toString(36) + Math.random().toString(36).slice(2);
+      s.sessionName = s.settings.defaultName;
+      stabAperta = false;                // più spazio per toccare
+      s.startedAt = Date.now();
+    }
+    s.status = "RUNNING";
+  }
+  function pause(s) {
+    if (s.status !== "RUNNING") return;
+    s.stab.last = null; s.stab.judge = false;
+    s.anchor = null; s.since = 0;      // la pausa non entra in nessun intervallo
+    s.status = "PAUSED";
+    persist(s);
+  }
+  function clearSection(s) {
+    s.anchor = null; s.since = 0; s.rate = null; s.taps = 0; s.values = []; s.stab = newStab();
+    s.sessionId = null; s.status = "IDLE";
+  }
+  function reset(s) { persist(s); clearSection(s); }
+
+  function persist(s) {
+    if (!s.sessionId || s.taps === 0) return;
+    const v = s.values;
+    const rec = {
+      id: s.sessionId, mode: s.mode, name: s.sessionName, folderId: s.folderId,
+      startedAt: s.startedAt, endedAt: Date.now(), taps: s.taps,
+      min: v.length ? Math.min(...v) : null,
+      max: v.length ? Math.max(...v) : null,
+      avg: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null,
+      values: v.slice()
+    };
+    if (s.stab.ok + s.stab.err) {
+      rec.stab = { ok: s.stab.ok, err: s.stab.err, tol: s.settings.tol, beats: s.settings.beats, ref: NANOS_PER_MIN / s.stab.ref };
+    }
+    const list = loadSessions().filter(x => x.id !== rec.id);
+    list.push(rec);
+    saveSessions(list);
+  }
+
+  // Feedback al calcolo: beep breve e/o vibrazione, secondo le impostazioni.
+  let audioCtx = null;
+  function audio() {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+  // Stesso suono cacofonico degli errori in Sincronia.
+  function dissonant() {
+    try {
+      const c = audio(), t = c.currentTime, out = c.createGain();
+      out.gain.value = 0.8; out.connect(c.destination);
+      [440, 466, 622, 311].forEach(freq => {
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = "sawtooth"; o.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.18, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+        o.connect(g); g.connect(out);
+        o.start(t); o.stop(t + 0.32);
+      });
+    } catch (e) {}
+  }
+  function vibra(ms) {
+    const AB = androidBridge();
+    try { if (AB && AB.vibrate) { AB.vibrate(String(ms)); return; } } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
+  }
+  function feedback(s) {
+    const f = s.settings.feedback;
+    if (f === "sound" || f === "both") {
+      try {
+        audio();
+        const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+        const t = audioCtx.currentTime;
+        o.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t); o.stop(t + 0.08);
+      } catch (e) {}
+    }
+    if (f === "vibration" || f === "both") {
+      vibra(20);
+    }
+  }
+
+  // ---------- Stato UI ----------
+  const sections = MODES.map(m => makeSection(m.id));
+  let expanded = false;
+  let selected = 0;
+  let overlay = null;
+  let searchQuery = "";
+  let confirmKey = null;
+  const pointers = new Map();
+  let ultimoTocco = -Infinity;
+  let gesture = null;
+  let stabAperta = false;
+
+  const inFrame = () => expanded && selected >= 2;        // External Rhythm (2) e Respiro (3) stanno nel riquadro
+  const fmt = (v, d) => (v === null || v === undefined) ? "--" : v.toFixed(d).replace(".", ",");
+  const fmtDate = t => new Date(t).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const modeLabel = id => MODES.find(m => m.id === id).label;
+  const folderName = id => { const f = loadFolders().find(x => x.id === id); return f ? f.name : ""; };
+
+  // ---------- Azioni su sessioni e cartelle ----------
+  function deleteSession(id) {
+    saveSessions(loadSessions().filter(x => x.id !== id));
+    sections.forEach(s => { if (s.sessionId === id) clearSection(s); });
+  }
+  function setSessionFolder(id, folderId) {
+    const list = loadSessions();
+    const r = list.find(x => x.id === id);
+    if (r) { r.folderId = folderId; saveSessions(list); }
+  }
+  function renameSession(id, name) {
+    const list = loadSessions();
+    const r = list.find(x => x.id === id);
+    if (r) { r.name = name; saveSessions(list); }
+    sections.forEach(s => { if (s.sessionId === id) s.sessionName = name; });
+  }
+  function createFolder(name) {
+    const folders = loadFolders();
+    const f = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name.trim() };
+    folders.push(f);
+    saveFolders(folders);
+    return f;
+  }
+  function deleteFolder(id) {
+    saveFolders(loadFolders().filter(f => f.id !== id));
+    saveSessions(loadSessions().map(r => r.folderId === id ? { ...r, folderId: null } : r));
+    sections.forEach(s => { if (s.folderId === id) s.folderId = null; });
+  }
+
+  // ---------- Copia testo e notifiche ----------
+  function stabLines(r) {
+    if (!r.stab) return [];
+    const b = r.stab, tot = b.ok + b.err;
+    return [
+      ["Ritmo di riferimento", fmt(b.ref, 1) + "/min (primi " + b.beats + " battiti)"],
+      ["Tolleranza", "± " + b.tol + "%"],
+      ["Stabilità", Math.round(b.ok / tot * 100) + "% (" + b.ok + " su " + tot + ")"],
+      ["Errori di stabilità", "" + b.err]
+    ];
+  }
+  function sessionText(r) {
+    const dec = loadSettings(r.mode).decimals;
+    const f = v => fmt(v, dec);
+    return [
+      "Sessione: " + r.name,
+      "Cartella: " + (folderName(r.folderId) || "Nessuna"),
+      "Modalità: " + modeLabel(r.mode),
+      "Inizio: " + fmtDate(r.startedAt),
+      "Fine: " + fmtDate(r.endedAt),
+      "Numero di tocchi: " + r.taps,
+      "Frequenza minima: " + f(r.min),
+      "Frequenza massima: " + f(r.max),
+      "Frequenza media: " + f(r.avg),
+      ...stabLines(r).map(([k, v]) => k + ": " + v),
+      "Valori calcolati: " + (r.values.length ? r.values.map(f).join(", ") : "nessuno")
+    ].join("\n");
+  }
+  let toastNode = null, toastTimer = null;
+  function toast(msg) {
+    if (!toastNode) toastNode = el("div", { class: "toast", role: "status" });
+    toastNode.textContent = msg;
+    if (!toastNode.isConnected) document.body.appendChild(toastNode);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastNode.remove(), 2200);
+  }
+  // Nell'app Android il telefono offre copia, condivisione e salvataggio file tramite AndroidBridge.
+  function androidBridge() {
+    try { return window.AndroidBridge || (window.parent && window.parent.AndroidBridge) || null; }
+    catch (e) { return null; }
+  }
+  function copyText(text) {
+    const AB = androidBridge();
+    if (AB) { AB.shareText(text); return; }
+    const done = () => toast("Copiato negli appunti");
+    const fallback = () => {
+      const ta = el("textarea", { style: { position: "fixed", opacity: "0" } });
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      ta.remove();
+      toast(ok ? "Copiato negli appunti" : "Copia non riuscita");
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else fallback();
+  }
+
+  // ---------- Tocchi e gesti ----------
+  const root = document.getElementById("root");
+  const isField = t => t && t.closest && t.closest("input, select, textarea, .modal, .pagina, .stab");
+
+  // Un tocco sull'area: il primo avvia da solo la misura, così non serve premere AVVIA.
+  function toccoArea(ms, x, y) {
+    const s = sections[selected];
+    if (s.status === "PAUSED") { toast("In pausa: premi RIPRENDI"); return; }
+    if (ms - ultimoTocco < INSIEME_MS) return;
+    ultimoTocco = ms;
+    if (s.status === "IDLE") { start(s); render(); }
+    engineTap(s, ms * 1e6);
+    updateLive();
+    onda(x, y);
+  }
+  // Cerchio nel punto toccato: conferma che il tocco è stato preso.
+  function onda(x, y) {
+    const z = document.getElementById("zona");
+    if (!z) return;
+    const r = z.getBoundingClientRect();
+    const o = el("div", { class: "onda", style: { left: (x === undefined ? r.width / 2 : x - r.left - 3) + "px", top: (y === undefined ? r.height / 2 : y - r.top - 3) + "px" } });
+    o.addEventListener("animationend", () => o.remove());
+    z.insertBefore(o, z.firstChild);
+    while (z.querySelectorAll(".onda").length > 4) z.querySelectorAll(".onda")[3].remove();
+  }
+
+  // Le dita si seguono su tutta la finestra. Un dito alzato mentre la schermata cambia (o sopra il riquadro di External Rhythm)
+  // non manda "pointerup": resterebbe premuto per sempre e bloccherebbe ogni misura. Il primo dito di una sequenza azzera quelli rimasti.
+  window.addEventListener("pointerdown", e => {
+    if (e.isPrimary) { pointers.clear(); gesture = null; }
+    if (overlay || pagine.length || Guida.aperta() || inFrame() || isField(e.target) || !root.contains(e.target)) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (expanded && e.target.closest(".tapzone")) toccoArea(e.timeStamp, e.clientX, e.clientY);
+    if (pointers.size === 1) gesture = { startX: e.clientX, startY: e.clientY, startDist: null, fired: false };
+    else if (pointers.size === 2 && gesture) {
+      const [a, b] = [...pointers.values()];
+      gesture.startDist = Math.hypot(a.x - b.x, a.y - b.y);
+    }
+  });
+  window.addEventListener("pointermove", e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!gesture || gesture.fired || overlay || pagine.length) return;
+    if (pointers.size >= 2 && gesture.startDist) {
+      if (expanded && sections[selected].status === "RUNNING") return;     // durante la misura due mani sono due tocchi, non un pizzico
+      const [a, b] = [...pointers.values()];
+      const r = Math.hypot(a.x - b.x, a.y - b.y) / gesture.startDist;
+      if (r < 0.75 && expanded) { gesture.fired = true; goHome(); }              // dita che si avvicinano
+      else if (r > 1.33 && !expanded) { gesture.fired = true; apriProva(selected); }  // dita che si allontanano
+    } else if (pointers.size === 1 && !expanded) {
+      const dx = e.clientX - gesture.startX;
+      if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > 2 * Math.abs(e.clientY - gesture.startY)) {
+        gesture.fired = true;
+        selected = Math.max(0, Math.min(3, selected + (dx < 0 ? 1 : -1)));
+        render();
+      }
+    }
+  });
+  function endPointer(e) {
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) gesture = null;
+  }
+  window.addEventListener("pointerup", endPointer);
+  window.addEventListener("pointercancel", endPointer);
+
+  // ---------- Navigazione ----------
+  // Uscire da una misura, o aprirci sopra una finestra, la mette in pausa: il tempo passato altrove non deve sembrare un rallentamento.
+  function pausaTutto() { sections.forEach(s => pause(s)); viaLampo(); }
+  function goHome() { pausaTutto(); expanded = false; render(); }
+  window.irHome = goHome;
+  function apriProva(i) {
+    selected = i; expanded = true; stabAperta = false;
+    render();
+    const id = MODES[i] && MODES[i].id;
+    if (id && !Guida.vista(id)) Guida.apri(id, { prima: true, onAnnulla: goHome });
+  }
+  function apriFinestra(o) { pausaTutto(); overlay = o; render(); }
+  // Sul web il tasto Indietro del telefono chiude ciò che è aperto invece di lasciare la pagina.
+  let passo = false;
+  function segnaPasso() {
+    if (androidBridge() || passo || !(expanded || overlay || pagine.length)) return;
+    try { history.pushState({ ir: 1 }, ""); passo = true; } catch (e) {}
+  }
+  window.addEventListener("popstate", () => { passo = false; if (window.irBack()) segnaPasso(); });
+
+  // ---------- Costruzione elementi ----------
+  function el(tag, attrs = {}, children = []) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else if (k === "text") n.textContent = v;
+      else if (k === "style") for (const [p, x] of Object.entries(v)) { if (p.startsWith("--")) n.style.setProperty(p, x); else n.style[p] = x; }
+      else if (k === "disabled") n.disabled = v;
+      else if (k === "value") n.value = v;
+      else if (k === "checked") n.checked = v;
+      else if (k === "selected") n.selected = v;
+      else n.setAttribute(k, v);
+    }
+    children.forEach(c => c && n.appendChild(c));
+    return n;
+  }
+  const ICONE = {
+    ingranaggio: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.200v3M2.8 12h3M18.2 12h3M5.5 5.500l2.1 2.100M16.4 16.400l2.1 2.100M5.5 18.500l2.1-2.100M16.4 7.600l2.1-2.1"/><circle cx="12" cy="12" r="6.6"/>',
+    indietro: '<path d="M20 12H4m7-7-7 7 7 7"/>', avanti: '<path d="m9 5 7 7-7 7"/>', giu: '<path d="m5 9 7 7 7-7"/>', chiudi: '<path d="M6 6l12 12M18 6 6 18"/>',
+    esci: '<path d="M13 5h6v6M19 5l-9 9M10 6H6a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-4"/>',
+    cartella: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', barre: '<path d="M5 20v-7M12 20V4M19 20v-11"/>',
+    copia: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>', matita: '<path d="M4 20l1-4L16.5 4.500a2 2 0 0 1 3 3L8 19z"/>',
+    cestino: '<path d="M4 7h16M9 7V4.500h6V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/>', piu: '<path d="M12 5v14M5 12h14"/>', spunta: '<path d="m5 12.5 4.5 4.500L19 7.5"/>',
+    bug: '<path d="M8 9h8v6a4 4 0 0 1-8 0zM9 9a3 3 0 0 1 6 0M12 12v7M8 12H4M20 12h-4M8 16l-3 2.500M16 16l3 2.500M8.5 6 7 4M15.5 6 17 4"/>',
+    idea: '<path d="M9 17c0-2-3-3.5-3-7.500a6 6 0 0 1 12 0c0 4-3 5.5-3 7.500zM9.5 20.500h5"/>', domanda: '<path d="M4 5h16v11H11l-4.5 4V16H4z"/><path d="M10 9a2 2 0 1 1 2.8 1.900c-.6.2-.8.5-.8 1.100M12 13.800v.1"/>',
+    posta: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7.5 8 6 8-6"/>', stella: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.900L3.5 9.700l5.9-.8z"/>',
+    scudo: '<path d="M12 3l7.5 3v5.500c0 4.5-3 8-7.5 9.5-4.5-1.5-7.5-5-7.5-9.500V6z"/><path d="m9 12 2.2 2.200L15 10"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.500M12 7.600v.1"/>',
+    aiuto: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.500a2.5 2.5 0 1 1 3.5 2.300c-.7.3-1 .8-1 1.500M12 16.600v.1"/>', faq: '<path d="M4 6h10M4 12h7M4 18h6M15.5 12.500a2.3 2.3 0 1 1 3.2 2.100c-.7.3-1 .7-1 1.400M17.7 19v.1"/>',
+    foto: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17.5 5-5 3.5 3.5 3-3 4.5 4.5"/>', video: '<rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="m15 11 6-3.500v9L15 13"/>',
+    ripeti: '<path d="M5 12a7 7 0 1 1 2 5M5 20v-4h4"/>',
+    interval: '<g stroke="none" fill="currentColor"><circle cx="4" cy="12" r="3"/><circle cx="20" cy="12" r="3"/></g><path d="M9 12h6"/><path d="m10.30 9.70-2.30 2.30 2.30 2.30M13.70 9.70l2.30 2.30-2.30 2.30" stroke-width="1.70"/>',
+    group: '<g stroke="none" fill="currentColor"><circle cx="3.5" cy="9" r="2.3"/><circle cx="9.2" cy="9" r="2.3"/><circle cx="14.8" cy="9" r="2.3"/><circle cx="20.5" cy="9" r="2.3"/></g><path d="M3 14.500v1.500a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-1.5"/>',
+    ext: '<path d="M9.5 3h5L18 21H6zM7 16h10M12 16l5.5-10.5"/><circle cx="16" cy="8.3" r="1.7" fill="currentColor"/>', resp: '<path d="M2.5 19c5 0 6-12.5 9.5-12.500S16.5 19 21.5 19"/><circle cx="12" cy="3.8" r="1.8" fill="currentColor"/>',
+    impulso: '<path d="M3 12h4l2.5-7 5 14 2.5-7h4"/>'
+  };
+  function ic(nome, cls) {
+    const n = document.createElement("span");
+    n.innerHTML = '<svg class="ic ' + (cls || "") + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONE[nome] + "</svg>";
+    return n.firstChild;
+  }
+/*@includi app-aiuto.js@*/
+  function confirmButton(key, label, onConfirm) {
+    const armed = confirmKey === key;
+    return el("button", {
+      class: "txt danger", text: armed ? "Conferma" : label,
+      onclick: () => {
+        if (armed) { confirmKey = null; onConfirm(); }
+        else { confirmKey = key; render(); }
+      }
+    });
+  }
+
+  // ---------- Rendering ----------
+  function render() {
+    const scorri = [".overview", ".pag-corpo", ".modal"].map(q => { const n = root.querySelector(q); return n ? n.scrollTop : 0; });
+    const primaDi = root.querySelector(".pagina"), eraPagina = primaDi && primaDi.dataset.pagina, eraFinestra = !!root.querySelector(".modal");
+    root.innerHTML = "";
+    root.appendChild(expanded ? renderDetail() : renderOverview());
+    if (pagine.length) root.appendChild(renderPagina());
+    if (overlay) renderOverlay();
+    // stessa schermata ridisegnata: resta alla stessa altezza
+    const ripristina = (q, i, ok) => { const n = root.querySelector(q); if (n && ok) n.scrollTop = scorri[i]; };
+    ripristina(".overview", 0, true);
+    ripristina(".pag-corpo", 1, eraPagina === pagine[pagine.length - 1]);
+    ripristina(".modal", 2, eraFinestra);
+    const nuova = pagine[pagine.length - 1];
+    if (overlay && !eraFinestra) { const h = root.querySelector(".modal h3"); if (h) h.focus(); }
+    else if (nuova && !overlay && eraPagina !== nuova) root.querySelector(".pagina h1").focus();
+    segnaPasso();
+    if (!expanded) updateResults();
+    if (inFrame()) showRitmo(selected === 3 ? "resp" : "ext");
+    else hideRitmo();
+    syncBars(inFrame() ? "dark" : "page");
+  }
+  // Nell'app Android le barre di sistema prendono il colore della schermata (scura per Ritmo).
+  let barsMode = null;
+  function syncBars(mode) {
+    if (mode === barsMode) return;
+    barsMode = mode;
+    const AB = androidBridge();
+    try { if (AB && AB.setBars) AB.setBars(mode); } catch (e) {}
+  }
+
+  function renderOverview() {
+    const cards = sections.map((s, i) => scheda(i, s.mode, s.mode, [
+      el("span", { class: "name", text: MODES[i].label }),
+      el("span", { class: "desc", text: i ? "A gruppi di tocchi" : "Tocco dopo tocco" }),
+      s.rate === null ? null : el("span", { class: "val" }, [document.createTextNode(fmt(s.rate, s.settings.decimals)), el("small", { text: "/min" })])
+    ], el("button", {
+      class: "cog", "aria-label": "Impostazioni di " + MODES[i].label, onclick: () => { selected = i; apriFinestra({ type: "settings" }); }
+    }, [ic("ingranaggio")])));
+    const search = el("input", { type: "text", placeholder: "Cerca paziente (cartella)", "aria-label": "Cerca paziente", value: searchQuery, enterkeyhint: "search" });
+    search.addEventListener("input", () => { searchQuery = search.value; updateResults(); });
+    search.addEventListener("keydown", e => { if (e.key === "Enter") search.blur(); });
+    const titolo = t => el("div", { class: "sezione", role: "heading", "aria-level": "2", text: t });
+    return el("div", { class: "view" }, [
+      el("div", { class: "overview" }, [
+        el("div", { class: "brand" }, [
+          el("span", { class: "logo" }, [ic("impulso")]), el("h1", { class: "nome", text: "Instant Rhythm" }),
+          el("button", { class: "iconbtn", "aria-label": "Impostazioni e aiuto", onclick: () => apriPagina("impostazioni") }, [ic("ingranaggio")])
+        ]),
+        titolo("Misura il tuo ritmo interno"),
+        el("div", { class: "cards" }, cards),
+        titolo("Segui un ritmo"),
+        scheda(2, "ext", "ext wide", [el("span", {}, [el("div", { class: "name", text: "External Rhythm" }), el("div", { class: "desc", text: "Metronomo, sincronia, due mani, dati" })])]),
+        scheda(3, "resp", "resp wide", [el("span", {}, [el("div", { class: "name", text: "Respiro" }), el("div", { class: "desc", text: "Segui la pallina lungo la curva" })])]),
+        titolo("Pazienti"),
+        el("div", { class: "searchrow" }, [
+          search,
+          el("button", { class: "txt primary", text: "+ Cartella", onclick: () => apriFinestra({ type: "newfolder" }) })
+        ]),
+        el("div", { id: "results", class: "results" })
+      ])
+    ]);
+  }
+  // Tutta la scheda è un pulsante; l'ingranaggio è un pulsante a parte, sopra.
+  function scheda(i, icona, cls, dentro, extra) {
+    return el("div", { class: "card c-" + cls + (selected === i ? " sel" : "") }, [
+      el("button", { class: "card-main", onclick: () => apriProva(i) }, [ic(icona, "dis"), ...dentro]), extra || null
+    ]);
+  }
+
+  function updateResults() {
+    const box = document.getElementById("results");
+    if (!box) return;
+    box.innerHTML = "";
+    const q = searchQuery.trim().toLowerCase();
+    const list = loadFolders().filter(f => !q || f.name.toLowerCase().includes(q));
+    if (!list.length) {
+      box.appendChild(el("div", { class: "sub", style: { padding: "8px 4px" }, text: q ? "Nessuna cartella trovata." : "Ancora nessuna cartella: creane una per raccogliere le sessioni di un paziente." }));
+      return;
+    }
+    const tutte = loadSessions();
+    list.forEach(f => {
+      const count = tutte.filter(r => r.folderId === f.id).length;
+      box.appendChild(el("div", { class: "row" }, [
+        el("button", { class: "main", onclick: () => apriFinestra({ type: "folder", id: f.id }) }, [
+          el("b", { class: "taglia", text: f.name }),
+          el("span", { class: "sub", text: count + (count === 1 ? " sessione" : " sessioni") })
+        ]), ic("avanti")
+      ]));
+    });
+  }
+
+
+  // La sezione Ritmo è un documento a parte (le sue impostazioni restano le sue) caricato nel riquadro.
+  function ritmoSource() {
+    const bin = atob(RITMO_B64);
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+  // Il riquadro Ritmo viene creato una sola volta e nascosto, non distrutto: così le prove restano in memoria.
+  let ritmoHost = null, ritmoTitle = null, ritmoAiuto = null;
+  function ritmoCall(v) {
+    try { const w = ritmoHost.querySelector("iframe").contentWindow; if (w && w.irShow) w.irShow(v); } catch (e) {}
+  }
+  function showRitmo(v) {
+    const wasOpen = ritmoHost && ritmoHost.style.display === "flex";
+    ensureRitmoHost(v).style.display = "flex";
+    ritmoTitle.textContent = v === "resp" ? "Respiro" : "External Rhythm";
+    ritmoAiuto.style.display = v === "resp" ? "" : "none";       // in External Rhythm il "?" è dentro ogni esercizio
+    if (!wasOpen) ritmoCall(v);
+  }
+  // Uscendo si ferma il suono: metronomo e Respiro non devono coprire il ritmo interno.
+  function hideRitmo() {
+    if (!ritmoHost || ritmoHost.style.display === "none") return;
+    ritmoCall(null);
+    ritmoHost.style.display = "none";
+  }
+  function ensureRitmoHost(v) {
+    if (ritmoHost) return ritmoHost;
+    const frame = el("iframe", {
+      title: "External Rhythm e Respiro",
+      sandbox: "allow-scripts allow-same-origin allow-downloads allow-modals allow-popups",
+      allow: "clipboard-write",
+      style: { flex: "1", width: "100%", border: "0", background: "#111116", minHeight: "0" }
+    });
+    frame.dataset.view = v;
+    frame.srcdoc = ritmoSource();
+    ritmoTitle = el("div", { class: "title" });
+    ritmoAiuto = el("button", { class: "iconbtn", style: { color: "#f2f2f6", background: "#2a2a36", fontWeight: "800" }, "aria-label": "Istruzioni: Respiro", text: "?",
+      onclick: () => { try { frame.contentWindow.irGuida(); } catch (e) {} } });
+    ritmoHost = el("div", {
+      style: { position: "fixed", inset: "0", display: "none", flexDirection: "column", background: "#111116", zIndex: "5", paddingTop: "env(safe-area-inset-top, 0px)", paddingBottom: "env(safe-area-inset-bottom, 0px)" }
+    }, [
+      el("div", { class: "head", style: { color: "#f2f2f6", padding: "6px 10px", gap: "8px" } }, [
+        el("button", { class: "iconbtn", style: { color: "#f2f2f6", background: "#2a2a36", borderRadius: "14px", fontSize: "15px", fontWeight: "700", padding: "0 14px", minHeight: "44px" }, "aria-label": "Torna alla panoramica", text: "‹ Home", onclick: goHome }),
+        ritmoTitle, ritmoAiuto
+      ]),
+      frame
+    ]);
+    document.body.appendChild(ritmoHost);
+    return ritmoHost;
+  }
+
+  function renderDetail() {
+    if (inFrame()) return el("div", { class: "view" });
+    const s = sections[selected];
+    const color = PALETTE[s.settings.color];
+
+    const nomeCartella = el("span", { class: "taglia", text: folderName(s.folderId) || "Nessuna cartella" });
+    const folderSelect = el("select", {
+      "aria-label": "Cartella in cui salvare la sessione",
+      onfocus: () => { if (s.status === "RUNNING") { pause(s); aggiornaComandi(); updateLive(); } },
+      onchange: e => {
+        if (e.target.value === "__new__") { apriFinestra({ type: "newfolder", forSection: true }); return; }
+        s.folderId = e.target.value || null;
+        nomeCartella.textContent = folderName(s.folderId) || "Nessuna cartella";
+        persist(s);
+      }
+    }, [
+      el("option", { value: "", text: "Nessuna cartella", selected: !s.folderId }),
+      ...loadFolders().map(f => el("option", { value: f.id, text: f.name, selected: s.folderId === f.id })),
+      el("option", { value: "__new__", text: "+ Nuova cartella" })
+    ]);
+
+    const head = el("div", { class: "head" }, [
+      el("button", { class: "iconbtn", "aria-label": "Torna alla schermata iniziale", onclick: goHome }, [ic("indietro")]),
+      el("h1", { class: "title", style: { margin: "0" }, text: modeLabel(s.mode) }),
+      el("button", { class: "iconbtn", "aria-label": "Istruzioni: " + modeLabel(s.mode), onclick: () => { pausaTutto(); render(); Guida.apri(s.mode); } }, [ic("aiuto")]),
+      el("button", { class: "iconbtn", "aria-label": "Impostazioni di " + modeLabel(s.mode), onclick: () => apriFinestra({ type: "settings" }) }, [ic("ingranaggio")])
+    ]);
+
+    const zone = el("div", { class: "tapzone", id: "zona", role: "button", tabindex: "0", "aria-label": "Area dei tocchi",
+      onkeydown: e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); toccoArea(e.timeStamp); document.getElementById("zona").focus(); } } }, [
+      el("div", { id: "rate" }),
+      el("div", { class: "unitlbl", text: "eventi al minuto" }),
+      el("div", { class: "gruppo", id: "gruppo", "aria-hidden": "true" }),
+      el("div", { class: "gauge", id: "gauge", style: { display: "none" } }),
+      el("div", { class: "stabmsg", id: "stabmsg", style: { display: "none" } }),
+      el("div", { class: "status", id: "status" })
+    ]);
+
+    const controls = el("div", { class: "controls" }, [
+      el("button", { class: "cmd", id: "cAvvia", onclick: () => { start(s); render(); } }),
+      el("button", { class: "cmd", id: "cPausa", text: "PAUSA", onclick: () => { pause(s); render(); } }),
+      el("button", { class: "cmd", id: "cReset", text: "RESET", onclick: () => { const c = s.taps > 0; reset(s); render(); if (c) toast("Sessione salvata in Statistiche"); } })
+    ]);
+
+    const sotto = el("div", { class: "sotto" }, [
+      el("div", { class: "cartella" }, [ic("cartella"), nomeCartella, folderSelect]),
+      el("button", { onclick: () => apriFinestra({ type: "stats" }) }, [ic("barre"), el("span", { text: "Statistiche" })])
+    ]);
+
+    const vista = el("div", { class: "view detail m-" + s.mode, style: { "--c": color } }, [head, stabPanel(s), zone, controls, sotto]);
+    aggiornaComandi(vista); updateLive(vista);
+    return vista;
+  }
+
+  function aggiornaComandi(v) {
+    const q = id => (v || root).querySelector("#" + id), s = sections[selected], st = s.status, a = q("cAvvia");
+    if (!a) return;
+    a.textContent = st === "PAUSED" ? "RIPRENDI" : "AVVIA";
+    a.classList.toggle("vai", st !== "RUNNING");
+    a.disabled = st === "RUNNING";
+    q("cPausa").disabled = st !== "RUNNING";
+    q("cReset").disabled = st === "IDLE";
+    q("zona").classList.toggle("ferma", st !== "RUNNING");
+  }
+
+  // Regolazioni della stabilità: interruttore, tolleranza da 1 a 100 %, battiti per la media.
+  function stabPanel(s) {
+    const c = s.settings, on = c.stab;
+    const save = () => saveSettings(s.mode, c);
+    const sw = el("button", {
+      class: "switch", role: "switch", "aria-checked": on, "aria-label": "Controllo della stabilità ritmica",
+      onclick: () => { c.stab = !c.stab; s.stab.judge = false; s.stab.last = null; s.stab.dev = null; save(); render(); }
+    });
+    const val = el("span", { text: on ? "± " + c.tol + "%" : "spenta" });
+    const kids = [el("div", { class: "stab-top" }, [
+      el("button", { class: "stab-apri", "aria-expanded": on && stabAperta, disabled: !on, onclick: () => { stabAperta = !stabAperta; render(); } },
+        [document.createTextNode("Stabilità"), val, on ? ic("giu") : null]), sw])];
+    if (on && stabAperta) {
+      const range = el("input", { type: "range", class: "cur", min: 1, max: 100, step: 1, value: c.tol, "aria-label": "Tolleranza in percentuale" });
+      const num = el("b", { text: "" + c.beats });
+      riempi(range);
+      range.addEventListener("input", () => { c.tol = +range.value; riempi(range); val.textContent = "± " + c.tol + "%"; updateLive(); });
+      range.addEventListener("change", save);
+      const step = d => {
+        if (s.status !== "IDLE") { toast("Premi RESET per cambiare i battiti della media"); return; }
+        c.beats = Math.max(BEATS_MIN, Math.min(BEATS_MAX, c.beats + d)); num.textContent = c.beats; save();
+      };
+      kids.push(
+        el("div", { class: "stab-line", style: { paddingBottom: "0" } }, [el("span", { text: "Tolleranza" })]), range,
+        el("div", { class: "stab-line" }, [el("span", { text: "Battiti iniziali per la media" }), el("div", { class: "stepper" }, [
+          el("button", { text: "−", "aria-label": "Meno battiti", onclick: () => step(-1) }), num,
+          el("button", { text: "+", "aria-label": "Più battiti", onclick: () => step(1) })
+        ])])
+      );
+    }
+    return el("div", { class: "stab" }, kids);
+  }
+
+  // Indicatore: prima quanti battiti mancano al riferimento, poi lo scarto (zona verde = tolleranza).
+  function paintGauge(s, g, msg) {
+    const b = s.stab, c = s.settings, show = c.stab && s.taps > 0;
+    g.style.display = msg.style.display = show ? "" : "none";
+    if (!show) return;
+    g.innerHTML = "";
+    g.style.setProperty("--c", PALETTE[c.color]);
+    g.classList.toggle("wait", b.ref === null);
+    msg.style.color = "";
+    if (b.ref === null) {
+      g.appendChild(el("div", { class: "fill", style: { width: b.n / c.beats * 100 + "%" } }));
+      msg.textContent = "Ascolto il tuo ritmo: " + b.n + "/" + c.beats + " battiti";
+      return;
+    }
+    const span = Math.max(20, c.tol * 2), half = c.tol / span * 50;
+    g.appendChild(el("div", { class: "ok", style: { left: 50 - half + "%", width: half * 2 + "%" } }));
+    g.appendChild(el("div", { class: "mid" }));
+    if (b.dev === null) { msg.textContent = "Riferimento " + fmt(NANOS_PER_MIN / b.ref, 1) + "/min: mantienilo"; return; }
+    g.appendChild(el("div", { class: "pt", style: { left: 50 + Math.max(-47, Math.min(47, b.dev / span * 50)) + "%" } }));
+    const d = Math.round(b.dev);
+    msg.textContent = (b.bad ? (b.dev > 0 ? "Troppo lento " : "Troppo veloce ") : "Stabile ") +
+      (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d) + "% · " + b.ok + " su " + (b.ok + b.err);
+    if (b.bad) msg.style.color = "var(--danger)";
+  }
+
+  // Che cosa fare adesso, o quanti tocchi mancano al prossimo valore.
+  function statusLabel(s) {
+    if (s.status === "PAUSED") return "In pausa: premi RIPRENDI";
+    if (s.status === "IDLE") return "Tocca qui per iniziare";
+    if (s.taps === 0) return "Tocca qui seguendo il tuo ritmo";
+    if (s.anchor === null) return "Tocca per continuare";
+    if (s.mode === "group") {
+      const n = required(s) - s.since;
+      return (s.rate === null ? "Primo valore" : "Prossimo valore") + " fra " + n + (n === 1 ? " tocco" : " tocchi");
+    }
+    return s.rate === null ? "Tocca ancora: il valore arriva adesso" : "";
+  }
+  function updateLive(v) {
+    const q = id => (v || root).querySelector("#" + id), s = sections[selected], r = q("rate");
+    if (!r) return;
+    r.textContent = fmt(s.rate, s.settings.decimals);
+    r.classList.toggle("lungo", r.textContent.length > 5);
+    q("status").textContent = statusLabel(s);
+    const g = q("gruppo"), n = s.mode === "group" ? required(s) : 0;
+    g.style.display = n ? "" : "none";
+    if (g.children.length !== n) { g.innerHTML = ""; for (let i = 0; i < n; i++) g.appendChild(el("i")); }
+    [...g.children].forEach((d, i) => d.classList.toggle("on", s.anchor !== null && (i < s.since || (s.since === 0 && s.rate !== null))));
+    paintGauge(s, q("gauge"), q("stabmsg"));
+  }
+
+  // ---------- Overlay ----------
+  function renderOverlay() {
+    const close = () => { overlay = null; confirmKey = null; render(); };
+    const bg = el("div", { class: "modal-bg", onclick: e => { if (e.target === bg) close(); } });
+    let content = null;
+    const t = overlay.type;
+    if (t === "settings") content = settingsModal(sections[selected], close);
+    else if (t === "stats") content = statsModal(sections[selected], close);
+    else if (t === "folder") content = folderModal(overlay.id, close);
+    else if (t === "table") content = tableModal(overlay.id, overlay.back, overlay.da, close);
+    else if (t === "rename") content = renameModal(overlay.id, overlay.back, overlay.da);
+    else if (t === "newfolder") content = newFolderModal(close);
+    if (!content) { overlay = null; return; }
+    content.setAttribute("role", "dialog"); content.setAttribute("aria-modal", "true");
+    const h = content.querySelector("h3");
+    if (h) { h.tabIndex = -1; content.setAttribute("aria-label", h.textContent); }
+    bg.addEventListener("keydown", e => {
+      if (e.key === "Escape") { e.preventDefault(); close(); return; }
+      if (e.key !== "Tab") return;                        // la tastiera resta nella finestra
+      const f = [...content.querySelectorAll("button, input, select")].filter(x => !x.disabled), i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+    });
+    bg.appendChild(content);
+    root.appendChild(bg);
+  }
+
+  function settingsModal(s, close) {
+    if (!overlay.draft) overlay.draft = { ...s.settings };
+    const d = overlay.draft;
+    const isGroup = s.mode === "group";
+    const redraw = () => render();
+
+    const box = el("div", { class: "modal", style: { "--c": PALETTE[d.color] } });
+    box.appendChild(el("h3", { text: "Impostazioni: " + modeLabel(s.mode) }));
+
+    box.appendChild(el("div", { class: "lbl", text: "Soglia di tocchi per il calcolo" }));
+    if (isGroup) {
+      const val = el("b", { text: d.threshold + " tocchi" }), aiuto = el("div", { class: "sub", style: { marginTop: "8px" } });
+      const range = el("input", { type: "range", class: "cur", id: "soglia", min: 2, max: 10, step: 1, value: d.threshold, "aria-label": "Soglia di tocchi per il calcolo" });
+      const mostra = () => {
+        riempi(range); val.textContent = d.threshold + " tocchi"; range.setAttribute("aria-valuetext", d.threshold + " tocchi");
+        aiuto.textContent = "Il primo valore arriva al tocco numero " + (d.threshold + 1) + ", poi ogni " + d.threshold + " tocchi.";
+      };
+      range.addEventListener("input", () => { d.threshold = +range.value; mostra(); });
+      mostra();
+      box.lastChild.appendChild(val); box.appendChild(range);
+      box.appendChild(el("div", { class: "tacche", "aria-hidden": "true" }, [2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => el("span", { text: "" + n }))));
+      box.appendChild(aiuto);
+    } else {
+      box.appendChild(el("div", { class: "sub", text: "Fissa: ogni tocco calcola l'intervallo dal precedente" }));
+    }
+
+    box.appendChild(el("div", { class: "lbl", text: "Numero di cifre decimali" }));
+    box.appendChild(el("div", { class: "chips" }, [0, 1, 2, 3].map(n =>
+      el("button", { class: "chip" + (d.decimals === n ? " on" : ""), text: "" + n, "aria-pressed": d.decimals === n, onclick: () => { d.decimals = n; redraw(); } })
+    )));
+
+    box.appendChild(el("div", { class: "lbl", text: "Colore" }));
+    box.appendChild(el("div", { class: "chips" }, PALETTE.map((c, i) =>
+      el("button", { class: "dot" + (d.color === i ? " on" : ""), "aria-pressed": d.color === i, "aria-label": "Colore " + ["verde acqua", "arancione", "viola", "verde"][i], style: { background: c }, onclick: () => { d.color = i; redraw(); } }, [d.color === i ? ic("spunta") : null])
+    )));
+
+    box.appendChild(el("div", { class: "lbl", text: "Segnale a ogni valore calcolato" }));
+    [["none", "Nessuno"], ["sound", "Suono"], ["vibration", "Vibrazione"], ["both", "Suono e vibrazione"]].forEach(([v, t]) =>
+      box.appendChild(el("button", { class: "radio", role: "radio", "aria-checked": d.feedback === v, onclick: () => { d.feedback = v; redraw(); } }, [
+        el("i"), el("span", { text: t })
+      ])));
+
+    box.appendChild(el("div", { class: "lbl", text: "Nome predefinito sessioni" }));
+    const name = el("input", { type: "text", value: d.defaultName, maxlength: 60, "aria-label": "Nome predefinito sessioni" });
+    name.addEventListener("input", () => { d.defaultName = name.value; });
+    box.appendChild(name);
+
+    if (!pagine.length) box.appendChild(el("button", { class: "voce", style: { padding: "0", marginTop: "10px" }, onclick: () => { overlay = null; apriPagina("aiuto"); } }, [
+      el("span", { class: "tondo", style: { "--t": "#90cdff" } }, [ic("aiuto")]), el("span", { class: "txtv", text: "Aiuto e feedback" }), ic("avanti")]));
+
+    box.appendChild(el("div", { class: "btnrow" }, [
+      el("button", { class: "txt", text: "Annulla", onclick: close }),
+      el("button", { class: "txt primary", text: "Salva", onclick: () => {
+        const saved = {
+          threshold: isGroup ? d.threshold : 1,
+          decimals: d.decimals, color: d.color, feedback: d.feedback,
+          stab: s.settings.stab, tol: s.settings.tol, beats: s.settings.beats,
+          defaultName: (d.defaultName || "").trim() || "Sessione"
+        };
+        // Solo una nuova soglia cambia il calcolo: allora la sessione in corso si salva e si riparte. Altrimenti continua.
+        const riparte = saved.threshold !== s.settings.threshold && s.status !== "IDLE";
+        if (riparte) reset(s);
+        s.settings = saved;
+        saveSettings(s.mode, saved);
+        toast(riparte ? "Sessione salvata: si riparte con la nuova soglia" : "Impostazioni salvate");
+        overlay = null;
+        render();
+      } })
+    ]));
+    return box;
+  }
+
+  function statsModal(s, close) {
+    const box = el("div", { class: "modal" });
+    box.appendChild(el("h3", { text: "Statistiche: " + modeLabel(s.mode) }));
+    const list = loadSessions().filter(x => x.mode === s.mode).sort((a, b) => b.startedAt - a.startedAt);
+    if (!list.length) box.appendChild(el("div", { class: "sub", text: "Nessuna sessione salvata." }));
+    list.forEach(r => box.appendChild(sessionRow(r, "stats")));
+    box.appendChild(el("div", { class: "btnrow" }, [el("button", { class: "txt", text: "Chiudi", onclick: close })]));
+    return box;
+  }
+
+  function sessionRow(r, back) {
+    return el("div", { class: "row" }, [
+      el("button", { class: "main", onclick: () => { overlay = { type: "table", id: r.id, back, da: back === "folder" ? overlay.id : null }; render(); } }, [
+        el("b", { class: "taglia", text: r.name }),
+        el("span", { class: "sub", text: fmtDate(r.startedAt) + " · " + modeLabel(r.mode) + (r.folderId ? " · " + folderName(r.folderId) : "") })
+      ]),
+      el("button", { class: "iconbtn", "aria-label": "Copia " + r.name, onclick: () => copyText(sessionText(r)) }, [ic("copia")]),
+      el("button", { class: "iconbtn", "aria-label": "Rinomina " + r.name, onclick: () => { overlay = { type: "rename", id: r.id, back, da: back === "folder" ? overlay.id : null }; render(); } }, [ic("matita")]),
+      confirmKey === "row-" + r.id
+        ? el("button", { class: "iconbtn armed", text: "Elimina", "aria-label": "Conferma: elimina " + r.name, onclick: () => { confirmKey = null; deleteSession(r.id); render(); } })
+        : el("button", { class: "iconbtn danger", "aria-label": "Elimina " + r.name, onclick: () => { confirmKey = "row-" + r.id; render(); } }, [ic("cestino")])
+    ]);
+  }
+
+  function folderModal(id, close) {
+    const f = loadFolders().find(x => x.id === id);
+    if (!f) return null;
+    const box = el("div", { class: "modal" });
+    box.appendChild(el("h3", { text: "Cartella: " + f.name }));
+    const list = loadSessions().filter(r => r.folderId === id).sort((a, b) => b.startedAt - a.startedAt);
+    if (!list.length) box.appendChild(el("div", { class: "sub", text: "Nessuna sessione in questa cartella." }));
+    list.forEach(r => box.appendChild(sessionRow(r, "folder")));
+    box.appendChild(el("div", { class: "btnrow" }, [
+      confirmButton("folder-" + id, "Elimina cartella", () => { deleteFolder(id); overlay = null; render(); }),
+      el("button", { class: "txt", text: "Chiudi", onclick: close })
+    ]));
+    return box;
+  }
+
+  const indietroA = (back, da) => (back === "folder" && da ? { type: "folder", id: da } : { type: "stats" });
+  function tableModal(id, back, da, close) {
+    const r = loadSessions().find(x => x.id === id);
+    if (!r) return null;
+    const dec = loadSettings(r.mode).decimals;
+    const kv = (k, v) => el("div", { class: "kv" }, [el("span", { text: k }), el("span", { text: v })]);
+    const folders = loadFolders();
+    const box = el("div", { class: "modal" });
+    box.appendChild(el("h3", { text: r.name }));
+    box.appendChild(kv("Modalità", modeLabel(r.mode)));
+    box.appendChild(kv("Inizio", fmtDate(r.startedAt)));
+    box.appendChild(kv("Fine", fmtDate(r.endedAt)));
+    box.appendChild(kv("Numero di tocchi", "" + r.taps));
+    box.appendChild(kv("Frequenza minima", fmt(r.min, dec)));
+    box.appendChild(kv("Frequenza massima", fmt(r.max, dec)));
+    box.appendChild(kv("Frequenza media", fmt(r.avg, dec)));
+    stabLines(r).forEach(([k, v]) => box.appendChild(kv(k, v)));
+    box.appendChild(el("div", { class: "lbl", text: "Valori calcolati" }));
+    if (!r.values.length) box.appendChild(el("div", { class: "sub", text: "Nessun valore calcolato." }));
+    r.values.forEach((v, i) => box.appendChild(kv((i + 1) + ".", fmt(v, dec))));
+
+    box.appendChild(el("div", { class: "lbl", text: "Cartella" }));
+    box.appendChild(el("select", { class: "sel", onchange: e => { setSessionFolder(id, e.target.value || null); render(); } }, [
+      el("option", { value: "", text: "Nessuna cartella", selected: !r.folderId }),
+      ...folders.map(f => el("option", { value: f.id, text: f.name, selected: r.folderId === f.id }))
+    ]));
+
+    box.appendChild(el("div", { class: "btnrow" }, [
+      confirmButton("session-" + id, "Elimina sessione", () => { deleteSession(id); overlay = indietroA(back, da); render(); }),
+      el("button", { class: "txt", text: "Copia", onclick: () => copyText(sessionText(loadSessions().find(x => x.id === id) || r)) }),
+      el("button", { class: "txt", text: "Indietro", onclick: () => { overlay = indietroA(back, da); render(); } }),
+      el("button", { class: "txt", text: "Chiudi", onclick: close })
+    ]));
+    return box;
+  }
+
+  function renameModal(id, back, da) {
+    const r = loadSessions().find(x => x.id === id);
+    if (!r) return null;
+    const box = el("div", { class: "modal" });
+    box.appendChild(el("h3", { text: "Rinomina sessione" }));
+    const input = el("input", { type: "text", value: r.name, maxlength: 60, "aria-label": "Nome della sessione" });
+    invio(input, box);
+    box.appendChild(input);
+    box.appendChild(el("div", { class: "btnrow" }, [
+      el("button", { class: "txt", text: "Annulla", onclick: () => { overlay = indietroA(back, da); render(); } }),
+      el("button", { class: "txt primary", text: "Salva", onclick: () => {
+        renameSession(id, input.value.trim() || r.name);
+        overlay = indietroA(back, da);
+        render();
+      } })
+    ]));
+    return box;
+  }
+
+  // Invio dalla tastiera = pulsante principale della finestra
+  function invio(input, box) { input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); box.querySelector(".txt.primary").click(); } }); }
+  function newFolderModal(close) {
+    const box = el("div", { class: "modal" });
+    box.appendChild(el("h3", { text: "Nuova cartella" }));
+    box.appendChild(el("div", { class: "sub", text: "Usa un codice o le iniziali del paziente, non il nome completo." }));
+    const input = el("input", { type: "text", placeholder: "Es. P-014 oppure R.M.", maxlength: 60, "aria-label": "Nome della cartella", style: { marginTop: "12px" } });
+    invio(input, box);
+    box.appendChild(input);
+    box.appendChild(el("div", { class: "btnrow" }, [
+      el("button", { class: "txt", text: "Annulla", onclick: close }),
+      el("button", { class: "txt primary", text: "Crea", onclick: () => {
+        const name = input.value.trim();
+        if (!name) { toast("Inserisci un nome"); return; }
+        if (loadFolders().some(x => x.name.toLowerCase() === name.toLowerCase())) { toast("Esiste già una cartella con questo nome"); return; }
+        const f = createFolder(name);
+        if (overlay && overlay.forSection) { sections[selected].folderId = f.id; persist(sections[selected]); overlay = null; toast("Cartella " + f.name + " assegnata"); }
+        else overlay = { type: "folder", id: f.id };
+        render();
+      } })
+    ]));
+    setTimeout(() => input.focus(), 50);
+    return box;
+  }
+
+  // Passaggio in background: come onStop() nell'app.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return;
+    const attiva = sections.some(s => s.status === "RUNNING");
+    pausaTutto(); pointers.clear(); gesture = null;
+    if (attiva) render();                                 // i pulsanti devono dire "in pausa", altrimenti RIPRENDI resta spento
+  });
+  window.addEventListener("pagehide", () => sections.forEach(s => { if (s.status === "RUNNING") persist(s); }));
+
+  // Tasto/gesto "Indietro" di Android: chiude la finestra aperta, poi torna alla panoramica.
+  // Restituisce false solo sulla panoramica, dove Indietro chiude l'app.
+  window.irBack = function () {
+    if (Guida.indietro()) return true;
+    if (overlay) { overlay = null; confirmKey = null; render(); return true; }
+    if (pagine.length) { chiudiPagina(); return true; }
+    if (expanded) {
+      if (inFrame() && ritmoHost) {
+        try {
+          const w = ritmoHost.querySelector("iframe").contentWindow;
+          if (w && w.irBack && w.irBack()) return true;
+        } catch (e) {}
+      }
+      goHome(); return true;
+    }
+    return false;
+  };
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+/* Cursori: barra vuota al minimo, piena al massimo (--f va da 0% a 100%); il bordo del colore resta sotto il pomello */
+input[type=range].cur { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 0; padding: 0; border: 0; background: transparent; touch-action: pan-y; cursor: pointer; }
+.cur::-webkit-slider-runnable-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--c) var(--f), var(--vuoto) var(--f)); }
+.cur::-moz-range-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--c) var(--f), var(--vuoto) var(--f)); }
+.cur::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 36px; height: 36px; margin-top: -11px; border-radius: 50%; background: var(--c); border: 4px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45); }
+.cur::-moz-range-thumb { box-sizing: border-box; width: 36px; height: 36px; border-radius: 50%; background: var(--c); border: 4px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45); }

@@ -1,0 +1,1599 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>External Rhythm · Ritmo e sincronia</title>
+<style>
+* { box-sizing: border-box; }
+:root { --vuoto: #3a3a48; --g-bg: #14141b; --g-on: #f2f2f6; --g-var: #b9b9c8; --g-card: #22222c; color-scheme: dark; }
+/*@includi comuni/cursore.css@*/
+/*@includi comuni/guida.css@*/
+html, body { height: 100%; margin: 0; }
+body { background: #0f0f14; color: #f2f2f6; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+
+body { display: flex; flex-direction: column; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* Metronomo: barra compatta sempre in alto; "Regola" apre i cursori senza lasciare l'esercizio */
+#metro { flex: none; margin: 6px 12px 6px; padding: 8px; border-radius: 20px; background: #1a1a22; border: 2px solid #ffa726; max-height: calc(100% - 20px); overflow-y: auto; }
+#mbar { display: flex; align-items: center; gap: 6px; }
+#playBtn { width: 54px; height: 54px; flex: none; border: 0; border-radius: 50%; background: #ffa726; color: #1a1000; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+#playBtn svg { width: 28px; height: 28px; }
+#playBtn.stop { background: #ff5252; color: #fff; }
+#mbar .round { width: 46px; height: 46px; font-size: 25px; }
+#mread { flex: 1; min-width: 0; text-align: center; line-height: 1.1; }
+#bpmNum { display: block; font-size: 32px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+#mread small { font-size: 12px; font-weight: 700; color: #ffcc80; white-space: nowrap; }
+#mtoggle { flex: none; min-height: 46px; padding: 0 12px; border: 0; border-radius: 14px; background: #3a2c14; color: #ffcc80; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+#mtoggle.on { background: #ffa726; color: #1a1000; }
+#beats { display: flex; gap: 4px; margin-top: 8px; }
+#beats i { flex: 1; height: 8px; border-radius: 4px; background: var(--c); opacity: .45; }
+#beats i.sil { background: none; box-shadow: inset 0 0 0 1.5px #8a8a9c; }
+#beats i.hit { opacity: 1; box-shadow: 0 0 10px 2px var(--c); }
+#drawer { display: none; padding: 4px 4px 2px; text-align: center; }
+#metro.open #drawer { display: block; }
+.resp-only #metro { display: none; }
+#pageSections { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; padding: 6px 12px 24px; position: relative; }
+@media (orientation: landscape) and (min-width: 640px) {
+  body { flex-direction: row; }
+  #metro { width: 44%; align-self: flex-start; margin-right: 0; }
+  #drawer { display: block; }
+  #mtoggle { display: none; }
+}
+.round { flex: none; border-radius: 50%; border: 0; background: #2a2a36; color: #f2f2f6; font-weight: 700; cursor: pointer; }
+#dots { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 48px)); gap: 8px; justify-content: center; margin: 10px 0 8px; }
+.dot { aspect-ratio: 1; min-width: 0; border-radius: 50%; border: 2px solid #3a3a48; background: #2a2a36; color: #111; font-size: 17px; font-weight: 800; cursor: pointer; padding: 0; transition: transform .08s, box-shadow .08s; }
+.dot.t0 { background: #ff5252; border-color: #ff5252; }
+.dot.t1 { background: #ffb300; border-color: #ffb300; }
+.dot.t2 { background: #40c4ff; border-color: #40c4ff; }
+.dot.t3 { background: #69f0ae; border-color: #69f0ae; }
+.dot.silent { background: #15151b; color: #a3a3b2; border-color: #5a5a6c; border-style: dashed; }
+.dot.hit { transform: scale(1.14); box-shadow: 0 0 14px 3px #ffa726; }
+.keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 13px; color: #b9b9c8; margin-bottom: 12px; }
+.keys i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.keys i.sil { border: 2px dashed #8a8a9c; }
+
+/* Cursore a gradini: barra colorata fino al valore, numeri sotto da toccare */
+.step { text-align: left; margin-top: 8px; }
+.step-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; font-weight: 700; color: #d6d6de; }
+.step-head b { font-size: 20px; color: var(--c); font-variant-numeric: tabular-nums; }
+.ticks { position: relative; height: 30px; margin-top: -4px; }
+.ticks button { position: absolute; top: 0; transform: translateX(-50%); min-width: 26px; height: 30px; padding: 0 2px; border: 0; background: none; color: #a3a3b2; font-size: 13px; font-weight: 700; cursor: pointer; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ticks button.on { color: var(--c); font-size: 16px; font-weight: 800; }
+
+details { background: #1a1a22; border-radius: 18px; margin: 10px auto 0; max-width: 560px; }
+details > summary { list-style: none; cursor: pointer; padding: 15px 16px; min-height: 52px; font-weight: 800; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after { content: "▾"; color: #a3a3b2; font-size: 18px; }
+details[open] > summary::after { content: "▴"; }
+.dbody { padding: 0 16px 16px; }
+.label { font-size: 12px; color: #a3a3b2; text-transform: uppercase; letter-spacing: .8px; margin: 14px 0 8px; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { min-height: 44px; min-width: 52px; padding: 0 12px; border-radius: 14px; border: 2px solid #33333f; background: #22222c; color: #f2f2f6; font-size: 15px; font-weight: 700; cursor: pointer; }
+.chip.on { background: var(--c, #f2f2f6); color: #111; border-color: var(--c, #f2f2f6); }
+.goto { margin-top: 14px; width: 100%; min-height: 52px; border: 0; border-radius: 14px; background: #2a2a36; color: #f2f2f6; font-size: 16px; font-weight: 700; cursor: pointer; }
+
+/* Sezioni: quattro riquadri grandi e colorati; toccandone uno si apre l'esercizio */
+.menu { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 760px; margin: 0 auto; }
+.menu h2 { grid-column: 1 / -1; font-size: 22px; font-weight: 800; margin: 6px 2px 0; }
+.tile { display: flex; flex-direction: column; align-items: stretch; min-height: 204px; padding: 10px; border: 0; border-radius: 24px; background: var(--c); color: #101014; font: inherit; text-align: left; cursor: pointer; }
+.tile:active { transform: scale(.97); }
+.tile .ico { flex: none; height: 108px; border-radius: 16px; background: rgba(255,255,255,.34); display: flex; align-items: center; justify-content: center; }
+.tile .ico svg { width: 84px; height: 84px; }
+.tile .tt { display: block; font-size: 18px; font-weight: 800; line-height: 1.12; margin: 10px 4px 0; }
+.tile .ds { display: block; font-size: 14px; line-height: 1.25; margin: 3px 4px 2px; }
+.sec { max-width: 760px; margin: 0 auto; }
+.sec-head { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 5px 12px 5px 5px; border-radius: 16px; background: var(--c); color: #101014; margin-bottom: 8px; }
+.sec-head .bk { min-height: 44px; padding: 0 14px 0 10px; border: 0; border-radius: 12px; background: #101014; color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.sec-head .tt { flex: 1; min-width: 0; font-size: 17px; font-weight: 800; line-height: 1.15; }
+.sec-head svg { width: 32px; height: 32px; flex: none; }
+.sec-head .aiuto { flex: none; width: 44px; height: 44px; border: 2.5px solid #101014; border-radius: 50%; background: rgba(255,255,255,.4); color: #101014; font: inherit; font-size: 20px; font-weight: 800; cursor: pointer; }
+.half.t, .pad.t { background: #4a5a78; }
+.conta { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 10px; font-size: 16px; font-weight: 700; color: #d6d6de; }
+.conta b { font-size: 20px; color: #69f0ae; font-variant-numeric: tabular-nums; }
+.big.parola { font-size: 30px; line-height: 1.15; padding: 10px 0 4px; }
+.big.male { color: #ff8a80; } .big.bene { color: #69f0ae; }
+.b-modo { background: #ad1457; color: #fce4ec; }
+.box { background: #22222c; border-radius: 16px; padding: 14px; margin-bottom: 10px; }
+.hint { font-size: 14px; color: #a3a3b2; line-height: 1.4; margin: 0 0 8px; }
+.pad { min-height: 210px; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: #2b2b38; touch-action: none; user-select: none; -webkit-user-select: none; font-weight: 800; font-size: 19px; padding: 12px; position: relative; overflow: hidden; transition: none; }
+.pad.split::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #434356; }
+.pad .side { position: absolute; top: 10px; font-size: 12px; color: #9a9aa8; font-weight: 700; }
+.big { font-size: 52px; font-weight: 800; text-align: center; margin: 8px 0 2px; font-variant-numeric: tabular-nums; }
+.bigsub { text-align: center; color: #a3a3b2; font-size: 15px; }
+.progress { height: 10px; background: #2f2f3c; border-radius: 5px; overflow: hidden; margin: 10px 0; }
+.progress > div { height: 100%; background: #26a69a; transition: width .15s; }
+.badge { display: inline-block; padding: 5px 9px; border-radius: 10px; font-size: 13px; font-weight: 700; margin: 3px 3px 0 0; }
+.b-ok { background: #1b5e20; color: #c8e6c9; }
+.b-early { background: #e65100; color: #fff3e0; }
+.b-late { background: #6a1b9a; color: #f3e5f5; }
+.b-bad { background: #b71c1c; color: #ffebee; }
+.b-yel { background: #f9a825; color: #111; }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat { background: #2b2b38; border-radius: 14px; padding: 12px; }
+.stat .n { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stat .t { font-size: 13px; color: #a3a3b2; margin-top: 2px; line-height: 1.3; }
+.chart { display: flex; align-items: center; gap: 3px; height: 150px; background: #15151b; border-radius: 14px; padding: 8px; position: relative; margin-top: 8px; }
+.chart .axis { position: absolute; left: 8px; right: 8px; top: 50%; height: 1px; background: #434356; }
+.bar-wrap { flex: 1; height: 100%; position: relative; min-width: 3px; }
+.bar { position: absolute; left: 0; right: 0; border-radius: 3px; }
+.legend-row { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: #a3a3b2; margin-top: 8px; }
+.dot-l { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.day { font-size: 13px; font-weight: 800; color: #a3a3b2; margin: 14px 2px 6px; text-transform: uppercase; letter-spacing: .6px; }
+.item { display: flex; align-items: center; gap: 8px; background: #22222c; border-radius: 14px; padding: 10px 10px 10px 12px; margin-bottom: 8px; }
+.item .m { flex: 1; min-width: 0; }
+.item .tt { font-weight: 700; font-size: 15px; }
+.item .ss { font-size: 13px; color: #a3a3b2; margin-top: 3px; }
+.ibtn { min-width: 46px; min-height: 46px; border: 0; border-radius: 12px; background: #2b2b38; color: #f2f2f6; font-size: 17px; cursor: pointer; }
+.ibtn.danger { color: #ff8a80; }
+.ibtn.armed { background: #b71c1c; color: #fff; font-weight: 800; font-size: 13px; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.btn { min-height: 50px; border: 0; border-radius: 14px; background: #2b2b38; color: #f2f2f6; font-size: 15px; font-weight: 700; cursor: pointer; padding: 0 10px; }
+.btn.primary { background: #f2f2f6; color: #111; }
+.btn.danger { background: #3a1616; color: #ff8a80; }
+.bigbtn { width: 100%; min-height: 58px; border: 0; border-radius: 16px; font-size: 17px; font-weight: 800; cursor: pointer; background: #f2f2f6; color: #111; margin-bottom: 10px; }
+.empty { text-align: center; color: #9a9aa8; padding: 18px 8px; font-size: 15px; line-height: 1.4; }
+.errbox { background: #3a1616; color: #ffcdd2; border-radius: 14px; padding: 12px; font-size: 14px; }
+.pad2 { margin-bottom: 10px; display: flex; min-height: 220px; border-radius: 18px; overflow: hidden; gap: 3px; background: #2f2f3c; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* Lampi di colore: nessuna dissolvenza, il colore compare e sparisce di colpo (durata = FLASH_MS) */
+.half { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 12px; background: #2b2b38; font-weight: 800; font-size: 17px; transition: none; position: relative; }
+.half .hs { font-size: 13px; font-weight: 700; opacity: .9; margin-top: 6px; min-height: 1.3em; }
+.half.g { background: #2e7d32; }
+.half.r { background: #d32f2f; }
+.half.y { background: #fbc02d; color: #111; }
+.half.p { background: #7b1fa2; }
+.half.expect { box-shadow: inset 0 0 0 4px #ffd54f; }
+.half .exp { position: absolute; top: 8px; left: 0; right: 0; font-size: 12px; font-weight: 800; color: #ffd54f; letter-spacing: .6px; }
+.pad.green { background: #2e7d32; }
+.pad.red { background: #d32f2f; }
+.sflash { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
+.nextbox { text-align: center; font-size: 18px; font-weight: 800; padding: 12px; border-radius: 14px; background: #2b2b38; margin-bottom: 10px; }
+.nextbox b { color: #ffd54f; }
+.tbox { background: #22222c; border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; border-left: 6px solid var(--c, #42a5f5); }
+.tlabel { font-size: 16px; font-weight: 800; }
+.tval { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 0; text-align: center; }
+.tval b { display: block; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--c); }
+.tval small { font-size: 14px; color: #b9b9c8; font-weight: 700; }
+.tval .round { width: 48px; height: 48px; font-size: 24px; }
+.tnote { font-size: 14px; line-height: 1.4; color: #ffe082; margin-top: 4px; }
+.chk { display: flex; gap: 10px; align-items: center; min-height: 44px; font-size: 15px; color: #d6d6de; cursor: pointer; }
+.chk input { width: 24px; height: 24px; }
+.badge.b-viola { background: #6a1b9a; color: #f3e5f5; }
+.breath-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.breath-main { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.breath-stage { position: relative; height: clamp(110px, calc((100vh - 176px) * .52), 380px); background: #17121a; border: 2px solid #3d2a35; border-radius: 16px; overflow: hidden; }
+.breath-main .pad2 { margin-bottom: 0; height: clamp(90px, calc((100vh - 176px) * .48), 340px); min-height: 0; }
+.breath-body.notouch .breath-stage { height: clamp(200px, calc((100vh - 176px) * .95), 520px); }
+.breath-bpmrow { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 6px; }
+.breath-bpmbox { min-width: 70px; text-align: center; }
+.breath-bpmrow .breath-bpm { font-size: 34px; min-width: 0; }
+.breath-result { position: absolute; top: 8px; left: 0; right: 0; text-align: center; font-size: 14px; font-weight: 800; pointer-events: none; }
+.breath-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin-bottom: 10px; }
+.breath-row button { height: 46px; min-height: 46px; width: auto; margin: 0; padding: 0 12px; border-radius: 12px; font-size: 13px; font-weight: 800; }
+.breath-row .breath-toggle { border-width: 2px; }
+.breath-row .breath-toggle:first-child { justify-self: start; }
+.breath-row .breath-toggle:last-child { justify-self: end; }
+.breath-row .breath-play { min-width: 96px; }
+.breath-inner { max-width: 560px; margin: 0 auto; }
+.breath-bpm { font-size: 34px; font-weight: 800; line-height: 1; min-width: 110px; text-align: center; font-variant-numeric: tabular-nums; }
+.breath-unit { font-size: 12px; color: #9a9aa8; letter-spacing: 1px; text-align: center; }
+.breath-round { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 0; background: #2a2a36; color: #f2f2f6; font-size: 24px; font-weight: 700; cursor: pointer; }
+.breath-round:disabled { opacity: .35; }
+.breath-play { background: #f48fb1; color: #2a0a18; margin-top: 14px; }
+.breath-play.stop { background: #ff5252; color: #fff; }
+.breath-toggle { width: 100%; min-height: 52px; border-radius: 14px; border: 2px solid #f48fb1; background: transparent; color: #f8bbd0; font-size: 16px; font-weight: 800; cursor: pointer; }
+.breath-toggle.on { background: #f48fb1; color: #2a0a18; }
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #f2f2f6; color: #111; padding: 12px 18px; border-radius: 12px; z-index: 40; font-size: 15px; font-weight: 600; max-width: 90%; text-align: center; }
+</style>
+</head>
+<body>
+<section id="metro" aria-label="Metronomo">
+  <div id="mbar">
+    <button id="playBtn" aria-label="Avvia metronomo"></button>
+    <button class="round" id="bpmDown" aria-label="Diminuisci BPM">−</button>
+    <div id="mread"><b id="bpmNum">100</b><small id="mSub">BPM · 4/4</small></div>
+    <button class="round" id="bpmUp" aria-label="Aumenta BPM">+</button>
+    <button id="mtoggle" aria-expanded="false" aria-controls="drawer">Regola ▾</button>
+  </div>
+  <div id="beats" aria-hidden="true"></div>
+  <div id="drawer">
+    <div id="bpmSlider"></div>
+    <div id="meterSlider"></div>
+    <div id="dots"></div>
+    <div class="keys" id="keys"></div>
+    <div id="metroSettings"></div>
+  </div>
+</section>
+<main id="pageSections"><div id="sections"></div></main>
+
+<script>
+(function () {
+  "use strict";
+
+/*@includi comuni/cursore.js@*/
+/*@includi comuni/guida.js@*/
+/*@includi comuni/giudice.js@*/
+
+  const TONES = [
+    { name: "Acuto", freq: 1800, type: "square",   cls: "t0", color: "#ff5252" },
+    { name: "Medio", freq: 1200, type: "square",   cls: "t1", color: "#ffb300" },
+    { name: "Grave", freq: 800,  type: "triangle", cls: "t2", color: "#40c4ff" },
+    { name: "Legno", freq: 520,  type: "sine",     cls: "t3", color: "#69f0ae" }
+  ];
+  const SEZ_SYNC = "Sincronia", SEZ_SYM = "Bilaterale simmetrica", SEZ_REC = "Bilaterale reciproca";
+  const SECS = [
+    { id: "sync", title: SEZ_SYNC,             color: "#4fb3ff", desc: "Tocca a tempo col metronomo",
+      icon: '<path d="M19 6h10l7 36H12z"/><path d="M14 32h20"/><path d="M24 32 36 9"/><circle cx="33" cy="15" r="3.2" fill="currentColor"/>' },
+    { id: "resp", title: "Respiro",            color: "#f48fb1", desc: "Segui la pallina lungo la curva",
+      icon: '<path d="M4 38c10 0 12-26 20-26s10 26 20 26"/><circle cx="24" cy="8" r="4" fill="currentColor" stroke="none"/>' },
+    { id: "sym",  title: SEZ_SYM,              color: "#5fd068", desc: "Destra e sinistra insieme",
+      icon: '<path d="M13 5v13m-5-5 5 5 5-5M35 5v13m-5-5 5 5 5-5"/><circle cx="13" cy="32" r="8" fill="currentColor"/><circle cx="35" cy="32" r="8" fill="currentColor"/><path d="M5 45h38"/>' },
+    { id: "rec",  title: SEZ_REC,              color: "#ffb03a", desc: "Destra e sinistra alternate",
+      icon: '<circle cx="12" cy="32" r="8" fill="currentColor"/><circle cx="36" cy="32" r="8"/><path d="M12 17c4-9 18-11 24-1m1-8-1 8-8-1"/><path d="M4 45h40"/>' },
+    { id: "data", title: "Dati e statistiche", color: "#b79bff", desc: "Risultati, grafico ed Excel",
+      icon: '<path d="M4 43h40"/><path stroke-width="8" stroke-linecap="butt" d="M12 40V28M24 40V8M36 40V18"/>' }
+  ];
+  const iconNode = inner => {
+    const n = document.createElement("span");
+    n.innerHTML = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + "</svg>";
+    return n.firstChild;
+  };
+  const KEY = "ritmo_prove_v1";
+  // Le prove salvate con la versione precedente usano ancora la vecchia etichetta: la mostriamo col nome nuovo.
+  // Questa stringa non viene mai mostrata: serve solo a riconoscere i dati vecchi.
+  const LEGACY_SYM = "Due dita";
+  const sezName = s => (s === LEGACY_SYM ? SEZ_SYM : s);
+  const isSym = r => r.sezione === SEZ_SYM || r.sezione === LEGACY_SYM;
+
+  // Metronomo
+  const BPM_MIN = 10, BPM_MAX = 500;
+  const METER_MIN = 2, METER_MAX = 12;
+  // Gradini del cursore BPM: fino a 240 seguono il passo scelto, oltre sono più larghi (lì serve meno precisione).
+  function bpmStops() {
+    const list = [];
+    for (let v = BPM_MIN; v <= 240; v += M.step) list.push(v);
+    for (let v = 260; v <= BPM_MAX; v += 20) list.push(v);
+    return list;
+  }
+  const clampBpm = v => Math.max(BPM_MIN, Math.min(BPM_MAX, Math.round(Number(v) || BPM_MIN)));
+
+  // Durata dei lampi di colore (ms): predefinita 80, regolabile nelle impostazioni da 20 a 300.
+  const FLASH_MS = 80, FLASH_MIN = 20, FLASH_MAX = 300;
+  const FLASH_KEY = "ritmo_flash_ms";
+  let flashMs = FLASH_MS;
+  try { const v = Number(localStorage.getItem(FLASH_KEY)); if (v >= FLASH_MIN && v <= FLASH_MAX) flashMs = v; } catch (e) {}
+  const RED_FULL = "rgba(229,57,53,.8)", RED_EDGE = "#e53935", PURPLE_EDGE = "#8e24aa";
+
+  // ---------- Dati ----------
+  let trials = null;           // copia in memoria: a ogni battito non si rilegge e riscrive tutto l'archivio
+  function loadTrials() {
+    if (trials) return trials;
+    let v = null;
+    try { v = localStorage.getItem(KEY); const x = v ? JSON.parse(v) : []; trials = Array.isArray(x) ? x.filter(r => r && typeof r === "object") : []; }
+    catch (e) {
+      // dati illeggibili: se ne conserva una copia, così la prossima prova non li cancella
+      if (v) { try { localStorage.setItem(KEY + "_copia_" + Date.now(), v); } catch (e2) {} }
+      trials = [];
+    }
+    return trials;
+  }
+  function saveTrials(list) { trials = list; writeTrials(); }
+  let writeTimer = null, lastWarn = 0;
+  function writeTrials() {
+    clearTimeout(writeTimer); writeTimer = null;
+    if (!trials) return;
+    try { localStorage.setItem(KEY, JSON.stringify(trials)); }
+    catch (e) {
+      if (Date.now() - lastWarn > 5000) { lastWarn = Date.now(); toast("Salvataggio non riuscito: memoria piena o non disponibile"); }
+    }
+  }
+  function addTrial(row) {
+    const list = loadTrials();
+    list.unshift({
+      id: Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+      data: new Date().toLocaleString("it-IT"),   // orario della misurazione
+      ...row
+    });
+    if (!writeTimer) writeTimer = setTimeout(writeTrials, 1000);
+    if (openSec === "data") renderSections();
+  }
+
+  // ---------- Stato ----------
+  let openSec = null;          // null = elenco delle sezioni
+  let confirmKey = null;
+  let settingsOpen = false;
+  const M = { running: false, bpm: 100, meter: 4, pattern: [0, 1, 1, 1], beat: 0, next: 0, n: 0, times: [], timer: null, volume: 80, step: 5 };
+  // Due tolleranze indipendenti, in centesimi di secondo:
+  // A = sincronia col metronomo (ogni tocco contro il battito più vicino)
+  // B = precisione destra-sinistra (distanza fra i due tocchi, solo Bilaterale simmetrica)
+  const TOL = { sync: 10, prec: 5 }, TOL_MAX = 500;   // massimo 500 cs = 5 secondi
+  // Cursore (0-100) → secondi: prima metà lineare fino a 1 s, seconda metà a crescita progressiva fino a 5 s.
+  const posToSec = p => { if (p <= 50) return p / 50; const u = (p - 50) / 50; return 1 + u + 3 * u * u; };
+  const secToPos = v => v <= 1 ? v * 50 : 50 + 50 * (Math.sqrt(1 + 12 * (v - 1)) - 1) / 6;
+  let tolRefresh = [];         // avvisi dei cursori visibili, da aggiornare quando cambiano i BPM
+  const S = {
+    sync: { flash: true, hist: [], ui: null },
+    sym: { ui: null },
+    rec: { ui: null, mano: undefined },
+    giudice: null, giusti: 0, battiti: 0       // prova in corso: battiti giusti sul totale di quelli toccati
+  };
+
+  // ---------- Impostazioni ricordate ----------
+  const SET_KEY = "ritmo_impostazioni_v1";
+  const tra = (v, a, b, def) => (typeof v === "number" && isFinite(v) ? Math.max(a, Math.min(b, v)) : def);
+  function loadPrefs() {
+    let p = null;
+    try { p = JSON.parse(localStorage.getItem(SET_KEY)); } catch (e) {}
+    if (!p || typeof p !== "object") return;
+    M.bpm = Math.round(tra(p.bpm, BPM_MIN, BPM_MAX, M.bpm));
+    M.volume = tra(p.volume, 0, 100, M.volume);
+    if ([1, 2, 5, 10].includes(p.step)) M.step = p.step;
+    if (Array.isArray(p.pattern) && p.pattern.length >= METER_MIN && p.pattern.length <= METER_MAX) {
+      M.pattern = p.pattern.map(v => (v === null || (v >= 0 && v < TONES.length && v % 1 === 0) ? v : 1));
+      M.meter = M.pattern.length;
+    }
+    TOL.sync = Math.round(tra(p.tolSync, 1, TOL_MAX, TOL.sync));
+    TOL.prec = Math.round(tra(p.tolPrec, 1, TOL_MAX, TOL.prec));
+    if (typeof p.flash === "boolean") S.sync.flash = p.flash;
+    R.bpm = Math.round(tra(p.rBpm, R_BPM_MIN, R_BPM_MAX, R.bpm));
+    R.silence = tra(p.rSil, R_SIL_MIN, R_SIL_MAX, R.silence);
+    R.tol = tra(p.rTol, 50, TOL_MAX * 10, R.tol);
+    if (typeof p.rWalls === "boolean") R.walls = p.rWalls;
+    if (typeof p.rTouch === "boolean") R.touch = p.rTouch;
+  }
+  let prefTimer = null;
+  function writePrefs() {
+    clearTimeout(prefTimer); prefTimer = null;
+    try {
+      localStorage.setItem(SET_KEY, JSON.stringify({ bpm: M.bpm, volume: M.volume, step: M.step, pattern: M.pattern, tolSync: TOL.sync, tolPrec: TOL.prec,
+        flash: S.sync.flash, rBpm: R.bpm, rSil: R.silence, rTol: R.tol, rWalls: R.walls, rTouch: R.touch }));
+    } catch (e) {}
+  }
+  function savePrefs() { if (!prefTimer) prefTimer = setTimeout(writePrefs, 400); }
+
+  // ---------- Audio ----------
+  let ctx = null, master = null;
+  function ensureAudio() {
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      master = ctx.createGain();
+      master.connect(ctx.destination);
+      // Telefonata, cuffie Bluetooth che si scollegano: l'audio può fermarsi da solo. Si prova a riprenderlo.
+      ctx.addEventListener("statechange", () => {
+        if (ctx.state !== "running" && ctx.state !== "closed" && (M.running || R.running)) ctx.resume().catch(() => {});
+      });
+    }
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
+    master.gain.value = M.volume / 100;
+    return ctx;
+  }
+  // Istante del suono che si SENTE nel momento ms (orologio della pagina). Tiene conto del ritardo di uscita dichiarato
+  // dal telefono (altoparlante, cuffie Bluetooth): senza, ogni tocco a tempo con ciò che si sente risulterebbe in ritardo.
+  function sentito(ms) {
+    const ora = ctx.currentTime, fa = (performance.now() - ms) / 1000;
+    let t = null;
+    try {
+      const s = ctx.getOutputTimestamp && ctx.getOutputTimestamp();
+      if (s && s.performanceTime > 0 && s.contextTime > 0) t = s.contextTime + (ms - s.performanceTime) / 1000;
+    } catch (e) {}
+    if (t === null || Math.abs(t - (ora - fa)) > 1) t = ora - fa - (ctx.outputLatency || 0);
+    return t;
+  }
+  function playBeat(time, toneIdx) {
+    const T = TONES[toneIdx];
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = T.type; o.frequency.value = T.freq;
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.exponentialRampToValueAtTime(0.9, time + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.06);
+    o.connect(g); g.connect(master);
+    o.start(time); o.stop(time + 0.07);
+  }
+  function pulseDot(i) {
+    [document.querySelectorAll("#dots .dot")[i], document.getElementById("beats").children[i]].forEach(d => {
+      if (!d) return;
+      d.classList.add("hit");
+      setTimeout(() => d.classList.remove("hit"), 110);
+    });
+  }
+  function schedule() {
+    if (!M.running) return;
+    const now = ctx.currentTime;
+    // Pagina bloccata per un po' (telefono lento): si riparte dal battito giusto invece di suonare tutti quelli persi insieme.
+    while (M.next < now - 0.03) { M.times.push({ n: M.n++, t: M.next, i: M.beat }); M.next += 60 / M.bpm; M.beat = (M.beat + 1) % M.meter; }
+    while (M.next < now + 0.12) {
+      const i = M.beat, t = M.next, v = M.pattern[i];
+      if (v !== null && v !== undefined) playBeat(t, v);   // tempo silente: passa ma non suona
+      M.times.push({ n: M.n++, t, i });
+      setTimeout(() => { if (M.running) pulseDot(i); }, Math.max(0, (t - sentito(performance.now())) * 1000));
+      M.next += 60 / M.bpm;
+      M.beat = (M.beat + 1) % M.meter;
+    }
+    if (M.times.length > 60) M.times.splice(0, M.times.length - 60);
+    avanza();
+  }
+  // Battiti già programmati più il prossimo, che può mancare se è lontano più di 0,12 s.
+  const battiti = () => (M.n ? M.times.concat({ n: M.n, t: M.next }) : [{ n: 0, t: M.next }]);
+  function startMetro() {
+    ensureAudio();
+    if (M.running) return;
+    M.running = true; M.beat = 0; M.times = []; M.n = 0;
+    M.next = ctx.currentTime + 0.12;
+    M.timer = setInterval(schedule, 25);
+    refreshStage();
+  }
+  function stopMetro() {
+    if (S.giudice) { esiti(S.giudice.chiudi()); S.giudice = null; }
+    writeTrials();
+    M.running = false; clearInterval(M.timer); M.times = [];
+    refreshStage();
+  }
+  function setMeter(n) {
+    M.meter = n;
+    const p = [];
+    for (let i = 0; i < n; i++) p.push(i < M.pattern.length ? M.pattern[i] : 1);
+    M.pattern = p;
+    M.beat = M.beat % n;
+  }
+  function cycleTone(i) {
+    const cur = M.pattern[i];
+    M.pattern[i] = cur === null ? 0 : (cur === 3 ? null : cur + 1);
+    savePrefs();
+    refreshStage();
+  }
+
+  // Suono cacofonico per gli errori col metronomo (≈300 ms, più lungo del lampo per essere udibile)
+  function dissonant() {
+    ensureAudio();
+    const t = ctx.currentTime;
+    [440, 466, 622, 311].forEach(freq => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sawtooth"; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      o.connect(g); g.connect(master);
+      o.start(t); o.stop(t + 0.32);
+    });
+  }
+
+  // ---------- Lampi di colore ----------
+  // Esegue fn dopo flashMs, ma solo dopo che almeno un fotogramma col colore è stato disegnato
+  // (doppio requestAnimationFrame: il secondo parte quando il primo fotogramma è già a schermo).
+  function afterFlash(fn) {
+    let painted = false, due = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => { painted = true; if (due) fn(); }));
+    setTimeout(() => { due = true; if (painted) fn(); }, flashMs);
+  }
+  const FLASH_CLASSES = ["g", "r", "y", "p", "t", "green", "red"];
+  function flash(node, cls) {
+    if (!node) return;
+    FLASH_CLASSES.forEach(c => node.classList.remove(c));
+    node.classList.add(cls);                 // il colore compare subito
+    const token = {};
+    node._flashToken = token;
+    afterFlash(() => { if (node._flashToken === token) node.classList.remove(cls); });   // torna neutro
+  }
+  // Lampo a schermo intero. edge = true: solo una cornice sui bordi, così resta visibile quale lato è colorato.
+  // Mai più di tre lampi al secondo a schermo intero: di più può scatenare crisi in chi è fotosensibile.
+  let ultimoLampo = -Infinity;
+  function screenFlash(color, edge) {
+    const ora = performance.now();
+    if (ora - ultimoLampo < 350) return;
+    ultimoLampo = ora;
+    const f = el("div", { class: "sflash", style: edge ? { boxShadow: "inset 0 0 0 14px " + color } : { background: color } });
+    document.body.appendChild(f);
+    afterFlash(() => f.remove());
+  }
+  function redFlash() { screenFlash(RED_FULL, false); }
+
+  // ---------- Utilità ----------
+  const fmtMs = s => (s >= 0 ? "+" : "−") + Math.abs(Math.round(s * 1000)) + " ms";
+  const fmtVal = v => (v === "" || v === null || v === undefined) ? "–" : (v >= 0 ? "+" : "−") + Math.abs(v) + " ms";
+  const toCs = cs => cs / 100;
+  const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "–";
+  let toastNode = null, toastTimer = null;
+  function toast(msg) {
+    if (!toastNode) { toastNode = el("div", { class: "toast", role: "status" }); }
+    toastNode.textContent = msg;
+    if (!toastNode.isConnected) document.body.appendChild(toastNode);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastNode.remove(), 2000);
+  }
+  function el(tag, attrs = {}, children = []) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else if (k === "text") n.textContent = v;
+      else if (k === "style") for (const [p, x] of Object.entries(v)) { if (p.startsWith("--")) n.style.setProperty(p, x); else n.style[p] = x; }
+      else if (k === "value") n.value = v;
+      else if (k === "checked") n.checked = v;
+      else if (k === "open") n.open = v;
+      else n.setAttribute(k, v);
+    }
+    children.forEach(c => {
+      if (c === null || c === undefined || c === false) return;
+      n.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    });
+    return n;
+  }
+
+  // ---------- Metronomo (pagina sinistra) ----------
+  // Cursore a gradini riutilizzabile. ticks: [{ v, t }] = posizione e numero mostrato (toccabile).
+  function stepSlider(o) {
+    const THUMB = 36;
+    const at = v => { const f = (v - o.min) / (o.max - o.min); return "calc(" + THUMB / 2 + "px + (100% - " + THUMB + "px) * " + f + ")"; };
+    const out = el("b", {});
+    const r = el("input", { type: "range", class: "cur", min: o.min, max: o.max, step: o.step || 1, value: o.value, "aria-label": o.title });
+    const ticks = o.ticks.map(k => ({ v: k.v, n: el("button", { text: k.t, tabindex: "-1", "aria-hidden": "true", style: { left: at(k.v) }, onclick: () => { paint(k.v); o.oninput(k.v); } }) }));
+    function paint(v) {
+      r.value = v;
+      riempi(r);
+      const txt = o.text(+r.value);
+      out.textContent = txt;
+      r.setAttribute("aria-valuetext", txt);
+      ticks.forEach(k => k.n.classList.toggle("on", Math.abs(k.v - r.value) < .2));
+    }
+    r.addEventListener("input", () => { paint(+r.value); o.oninput(+r.value); });
+    const node = el("div", { class: "step", style: { "--c": o.color } }, [
+      o.noHead ? null : el("div", { class: "step-head" }, [el("span", { text: o.title }), out]),
+      r, el("div", { class: "ticks" }, ticks.map(k => k.n))
+    ]);
+    paint(o.value);
+    return { node, paint };
+  }
+
+  let bpmUi = null, meterUi = null;
+  function buildBpmSlider() {
+    const stops = bpmStops();
+    const nearest = v => stops.reduce((b, x, i) => Math.abs(x - v) < Math.abs(stops[b] - v) ? i : b, 0);
+    bpmUi = stepSlider({
+      title: "Velocità", noHead: true, color: "#ffa726", min: 0, max: stops.length - 1, value: nearest(M.bpm),
+      ticks: [10, 60, 120, 180, 240, 500].map(b => ({ v: stops.indexOf(b), t: String(b) })),
+      text: i => stops[i] + " BPM",
+      oninput: i => { M.bpm = stops[i]; showBpm(); savePrefs(); }
+    });
+    bpmUi.sync = () => bpmUi.paint(nearest(M.bpm));
+    const host = document.getElementById("bpmSlider");
+    host.innerHTML = ""; host.appendChild(bpmUi.node);
+  }
+  function buildMeterSlider() {
+    const ticks = [];
+    for (let n = METER_MIN; n <= METER_MAX; n++) ticks.push({ v: n, t: String(n) });
+    meterUi = stepSlider({
+      title: "Tempi per battuta", color: "#69f0ae", min: METER_MIN, max: METER_MAX, value: M.meter, ticks,
+      text: n => n + "/4",
+      oninput: n => { if (n !== M.meter) { setMeter(n); showBpm(); renderDots(); savePrefs(); } }
+    });
+    document.getElementById("meterSlider").appendChild(meterUi.node);
+  }
+  function showBpm() {
+    document.getElementById("bpmNum").textContent = M.bpm;
+    document.getElementById("mSub").textContent = "BPM · " + M.meter + "/4";
+    tolRefresh.forEach(f => f());
+  }
+  function renderDots() {
+    const dots = document.getElementById("dots");
+    dots.innerHTML = "";
+    const beats = document.getElementById("beats");
+    beats.innerHTML = "";
+    M.pattern.forEach(v => beats.appendChild(el("i", v === null ? { class: "sil" } : { style: { "--c": TONES[v].color } })));
+    dots.style.setProperty("--cols", M.meter <= 6 ? M.meter : Math.ceil(M.meter / 2));
+    M.pattern.forEach((v, i) => {
+      dots.appendChild(el("button", {
+        class: "dot " + (v === null ? "silent" : TONES[v].cls), text: String(i + 1),
+        "aria-label": "Tempo " + (i + 1) + ": " + (v === null ? "silenzio" : TONES[v].name) + ". Tocca per cambiare suono",
+        onclick: () => { cycleTone(i); toast("Tempo " + (i + 1) + ": " + (M.pattern[i] === null ? "Silenzio" : TONES[M.pattern[i]].name)); }
+      }));
+    });
+  }
+  function refreshStage() {
+    const pb = document.getElementById("playBtn");
+    pb.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + (M.running ? '<rect x="5" y="5" width="14" height="14" rx="2.5"/>' : '<path d="M7 4.2v15.6a1 1 0 0 0 1.5.9l12.6-7.8a1 1 0 0 0 0-1.8L8.500 3.300A1 1 0 0 0 7 4.200z"/>') + "</svg>";
+    pb.setAttribute("aria-label", M.running ? "Ferma metronomo" : "Avvia metronomo");
+    pb.classList.toggle("stop", M.running);
+    showBpm();
+    bpmUi.sync();
+    renderDots();
+  }
+  function label(text) { return el("div", { class: "label", text }); }
+
+  function renderMetroSettings() {
+    const host = document.getElementById("metroSettings");
+    host.innerHTML = "";
+    // Passo dei tasti − e +
+    const steps = el("div", { class: "chips" });
+    [1, 2, 5, 10].forEach(s => steps.appendChild(el("button", {
+      class: "chip" + (s === M.step ? " on" : ""), style: { "--c": "#ffa726" }, text: "± " + s,
+      onclick: () => { M.step = s; buildBpmSlider(); renderMetroSettings(); savePrefs(); }
+    })));
+    // Durata dei lampi di colore (sezione Ritmo e sincronia)
+    const flashText = () => "Durata lampo di colore: " + flashMs + " ms (" + FLASH_MIN + "–" + FLASH_MAX + ", predefinito " + FLASH_MS + ")";
+    const flashLbl = el("div", { class: "label", text: flashText() });
+    const flashSlider = el("input", { type: "range", class: "cur", min: FLASH_MIN, max: FLASH_MAX, step: 5, "aria-label": "Durata del lampo di colore", style: { "--c": "#ffa726" } });
+    flashSlider.value = flashMs; riempi(flashSlider);
+    flashSlider.addEventListener("input", () => {
+      flashMs = Math.max(FLASH_MIN, Math.min(FLASH_MAX, +flashSlider.value));
+      flashLbl.textContent = flashText(); riempi(flashSlider);
+      try { localStorage.setItem(FLASH_KEY, String(flashMs)); } catch (e) {}
+    });
+    const volLbl = el("div", { class: "label", text: "Volume: " + M.volume + "%" });
+    const volSlider = el("input", { type: "range", class: "cur", min: 0, max: 100, "aria-label": "Volume", style: { "--c": "#ffa726" } });
+    volSlider.value = M.volume; riempi(volSlider);
+    volSlider.addEventListener("input", () => {
+      M.volume = +volSlider.value;
+      volLbl.textContent = "Volume: " + M.volume + "%"; riempi(volSlider); savePrefs();
+      if (master) master.gain.value = M.volume / 100;
+    });
+
+    const d = el("details", { open: settingsOpen }, [
+      el("summary", { text: "Volume, passo e lampi" }),
+      el("div", { class: "dbody" }, [
+        volLbl, volSlider,
+        label("Passo dei tasti − e + e del cursore BPM"), steps,
+        flashLbl, flashSlider
+      ])
+    ]);
+    d.addEventListener("toggle", () => { settingsOpen = d.open; });
+    host.appendChild(d);
+  }
+
+  document.getElementById("bpmDown").onclick = () => { M.bpm = clampBpm(M.bpm - M.step); refreshStage(); savePrefs(); };
+  document.getElementById("bpmUp").onclick = () => { M.bpm = clampBpm(M.bpm + M.step); refreshStage(); savePrefs(); };
+  document.getElementById("playBtn").onclick = () => {
+    if (M.running) stopMetro();
+    else { if (R.running) stopRespiro(); startMetro(); nuovaProva(); }   // metronomo e Respiro non suonano insieme
+    refreshTrial();
+  };
+  // Il pulsante AVVIA/FERMA LA PROVA segue sempre lo stato vero del metronomo.
+  function refreshTrial() {
+    if (openSec === "sync" || openSec === "sym" || openSec === "rec") renderSections();
+  }
+
+  // ---------- Navigazione ----------
+  const metro = document.getElementById("metro"), mtoggle = document.getElementById("mtoggle");
+  function setDrawer(on) {
+    metro.classList.toggle("open", on);
+    mtoggle.classList.toggle("on", on);
+    mtoggle.textContent = on ? "Chiudi ▴" : "Regola ▾";
+    mtoggle.setAttribute("aria-expanded", on);
+    if (!on) metro.scrollTop = 0;
+  }
+  mtoggle.onclick = () => setDrawer(!metro.classList.contains("open"));
+  // L'app chiede quale parte mostrare: "ext" (External Rhythm) o "resp" (Respiro, a sé). null = si esce: silenzio.
+  let view = "ext";
+  window.irShow = function (v) {
+    if (v === null) { Guida.chiudi(); stopMetro(); if (R.running) stopRespiro(); refreshTrial(); return; }
+    if (v === view && (v === "ext" || openSec === "resp") && (!openSec || openSec === "data" || Guida.vista(openSec))) { requestAnimationFrame(drawRespiro); return; }
+    view = v;
+    document.body.classList.toggle("resp-only", v === "resp");
+    openSection(v === "resp" ? "resp" : null);
+  };
+  function openSection(id) {
+    if (S.giudice) { esiti(S.giudice.chiudi()); S.giudice = null; }
+    openSec = id; confirmKey = null;
+    nuovaProva();
+    setDrawer(false);
+    renderSections();
+    document.getElementById("pageSections").scrollTop = 0;
+    if (id && id !== "data" && !Guida.vista(id)) {
+      if (M.running) { stopMetro(); renderSections(); }
+      Guida.apri(id, { prima: true, onAnnulla: () => { if (id === "resp") { try { window.parent.irHome(); } catch (e) {} } else openSection(null); } });
+    }
+  }
+  // Indietro: cursori aperti → sezione aperta → elenco → panoramica dell'app.
+  window.irGuida = () => { if (openSec) aiuto(openSec); };
+  function aiuto(id) {
+    if (M.running) { stopMetro(); renderSections(); }
+    if (R.running) stopRespiro();
+    Guida.apri(id);
+  }
+  window.irBack = function () {
+    if (Guida.indietro()) return true;
+    if (view === "resp") return false;
+    if (metro.classList.contains("open")) { setDrawer(false); return true; }
+    if (openSec) { openSection(null); return true; }
+    return false;
+  };
+
+  // ---------- Sezioni (pagina destra: elenco, poi una sezione alla volta) ----------
+  function renderSections() {
+    const host = document.getElementById("sections");
+    if (openSec !== "resp" && R.ui) leaveRespiro();     // chiusa la sezione Respiro: la pallina si ferma
+    host.innerHTML = "";
+    tolRefresh = [];
+    const s = SECS.find(x => x.id === openSec);
+    if (!s) {
+      host.appendChild(el("div", { class: "menu" }, [
+        el("h2", { text: "Scegli l'esercizio" }),
+        ...SECS.filter(x => x.id !== "resp").map(x => el("button", { class: "tile", style: { "--c": x.color }, onclick: () => openSection(x.id) }, [
+          el("span", { class: "ico" }, [iconNode(x.icon)]),
+          el("span", { class: "tt", text: x.title }), el("span", { class: "ds", text: x.desc })
+        ]))
+      ]));
+      return;
+    }
+    const body = el("div", {});
+    try { body.appendChild(bodyFor(s.id)); }
+    catch (e) { body.appendChild(el("div", { class: "errbox", text: "Errore in " + s.title + ": " + e.message })); }
+    host.appendChild(el("div", { class: "sec" }, [
+      s.id === "resp" ? null : el("div", { class: "sec-head", style: { "--c": s.color } }, [
+        el("button", { class: "bk", text: "‹ Esercizi", "aria-label": "Torna all'elenco delle sezioni", onclick: () => openSection(null) }),
+        el("div", { class: "tt", text: s.title }), iconNode(s.icon),
+        s.id === "data" ? null : el("button", { class: "aiuto", text: "?", "aria-label": "Istruzioni: " + s.title, onclick: () => aiuto(s.id) })
+      ]),
+      body
+    ]));
+  }
+  function bodyFor(id) {
+    if (id === "sync") return syncBody();
+    if (id === "resp") return respiroBody();
+    if (id === "sym") return symBody();
+    if (id === "rec") return recBody();
+    return dataBody();
+  }
+
+  const sideName = s => (s === "dx" ? "destra" : "sinistra");
+  const cs2ms = cs => cs * 10;
+
+  // Cursore di tolleranza fino a 5 secondi (a metà corsa = 1 s), con − e + per la regolazione fine.
+  // o: { title, hint, color, min (cs), get(), set(cs), limit() = { ms, text } oltre cui nessun tocco può essere sbagliato }
+  function tolSlider(o) {
+    const ms = el("b", {}), sec = el("small", {}), note = el("div", { class: "tnote" });
+    const show = () => {
+      const v = o.get();
+      ms.textContent = v < 100 ? "± " + cs2ms(v) + " ms" : "± " + fmtNum(v / 100, 2) + " s";
+      sec.textContent = v < 100 ? fmtNum(v / 100, 2) + " secondi" : cs2ms(v) + " millisecondi";
+      const lim = o.limit && o.limit();
+      note.textContent = lim && cs2ms(v) >= lim.ms ? lim.text : "";
+      note.style.display = note.textContent ? "" : "none";
+    };
+    const set = v => { o.set(Math.max(o.min, Math.min(TOL_MAX, v > 100 ? Math.round(v / 5) * 5 : Math.round(v)))); show(); savePrefs(); };
+    const sl = stepSlider({
+      title: o.title, noHead: true, color: o.color, min: 0, max: 100, step: "any", value: secToPos(o.get() / 100),
+      ticks: [[0, "min"], [.25, "0,25"], [.5, "0,5"], [1, "1 s"], [2, "2 s"], [3, "3 s"], [5, "5 s"]].map(([v, t]) => ({ v: secToPos(v), t })),
+      text: p => fmtNum(posToSec(p), 2) + " secondi", oninput: p => set(posToSec(p) * 100)
+    });
+    const nudge = d => { const v = o.get(); set(v + d * ((d > 0 ? v >= 100 : v > 100) ? 5 : 1)); sl.paint(secToPos(o.get() / 100)); };
+    show();
+    tolRefresh.push(show);
+    return el("div", { class: "tbox", style: { "--c": o.color } }, [
+      el("div", { class: "tlabel", text: o.title }), el("div", { class: "hint", style: { margin: "2px 0 0" }, text: o.hint }),
+      el("div", { class: "tval" }, [
+        el("button", { class: "round", text: "−", "aria-label": "Riduci tolleranza", onclick: () => nudge(-1) }),
+        el("div", {}, [ms, sec]),
+        el("button", { class: "round", text: "+", "aria-label": "Aumenta tolleranza", onclick: () => nudge(1) })
+      ]),
+      sl.node, note
+    ]);
+  }
+  const sliderA = () => tolSlider({
+    title: "A · Sincronia col metronomo", hint: "Quanto ogni tocco può distare dal battito più vicino.", color: "#4fb3ff", min: 1,
+    get: () => TOL.sync, set: v => { TOL.sync = v; },
+    // Lo scarto dal battito più vicino non supera mai mezzo intervallo: oltre, nessun tocco può risultare sbagliato.
+    limit: () => {
+      const half = Math.round(30000 / M.bpm);
+      return { ms: half, text: "A " + M.bpm + " BPM ogni tocco risulterà a tempo: il battito più vicino è sempre entro " + half + " ms. Abbassa la tolleranza o rallenta il metronomo." };
+    }
+  });
+  const sliderB = () => tolSlider({
+    title: "B · Precisione destra-sinistra", hint: "Quanto possono distare fra loro il tocco destro e quello sinistro.", color: "#ffd54f", min: 1,
+    get: () => TOL.prec, set: v => { TOL.prec = v; }
+  });
+
+  // Ogni avvio, e ogni cambio di esercizio a metronomo acceso, comincia con un giudice nuovo e il conteggio a zero.
+  function nuovaProva() {
+    if (S.giudice) esiti(S.giudice.chiudi());
+    S.giusti = 0; S.battiti = 0; S.rec.mano = undefined;
+    S.giudice = M.running && (openSec === "sync" || openSec === "sym" || openSec === "rec")
+      ? creaGiudice({ tipo: openSec, tol: () => toCs(TOL.sync), prec: () => toCs(TOL.prec), battiti }) : null;
+    S.giudiceDi = openSec;
+  }
+  function startButton() {
+    return el("button", {
+      class: "bigbtn", text: M.running ? "FERMA LA PROVA" : "AVVIA LA PROVA",
+      onclick: () => { if (M.running) stopMetro(); else { startMetro(); nuovaProva(); } renderSections(); }
+    });
+  }
+
+  // ---------- Metà schermo per le prove bilaterali ----------
+  function makeHalf(title) {
+    const sub = el("div", { class: "hs", text: "" });
+    const exp = el("div", { class: "exp", text: "" });
+    const node = el("div", { class: "half" }, [exp, el("div", { text: title }), sub]);
+    return {
+      node,
+      setText(text) { sub.textContent = text || ""; },
+      flash(cls) { flash(node, cls); },
+      setExpected(on) { node.classList.toggle("expect", !!on); exp.textContent = on ? "PROSSIMO" : ""; }
+    };
+  }
+  // Riquadro diviso a metà: ogni tocco è attribuito al lato in cui cade.
+  function bilateralPad() {
+    const halves = { sx: makeHalf("SINISTRA"), dx: makeHalf("DESTRA") };
+    const pad = el("div", { class: "pad2", tabindex: "0", role: "group", "aria-label": "Area dei tocchi: a sinistra e a destra. Da tastiera usa le frecce sinistra e destra" }, [halves.sx.node, halves.dx.node]);
+    pad.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      const r = pad.getBoundingClientRect();
+      riceviTocco(e.clientX < r.left + r.width / 2 ? "sx" : "dx", e.timeStamp);
+    });
+    pad.addEventListener("keydown", e => {
+      const lato = { ArrowLeft: "sx", ArrowRight: "dx" }[e.key];
+      if (lato && !e.repeat) { e.preventDefault(); riceviTocco(lato, e.timeStamp); }
+    });
+    return { pad, halves };
+  }
+  function riceviTocco(mano, ms) {
+    if (!M.running || !S.giudice) { toast("Premi prima AVVIA LA PROVA"); return; }
+    ensureAudio();
+    esiti(S.giudice.tocco(mano, sentito(ms)));
+  }
+  // Chiamata a ogni passo del metronomo: scioglie gli esiti in attesa e aggiorna la mano attesa.
+  function avanza() {
+    if (!S.giudice) return;
+    const ora = sentito(performance.now()) - 0.03;       // margine: un tocco può arrivare alla pagina con un attimo di ritardo
+    esiti(S.giudice.passa(ora));
+    if (S.giudice && S.giudiceDi === "rec") mostraMano(S.giudice.prossima(ora));
+  }
+  function esiti(lista) {
+    const mostra = { sync: mostraSync, sym: mostraSym, rec: mostraRec }[S.giudiceDi];
+    lista.forEach(e => {
+      if (e.fase === "finale") {
+        S.battiti++; if (e.esito === "ok") S.giusti++;
+        salvaBattito(S.giudiceDi, e);
+        aggiornaConta();
+      } else mostra(e);
+    });
+  }
+  function conta() {
+    const n = el("div", { class: "conta" });
+    S.conta = n; aggiornaConta();
+    return n;
+  }
+  function aggiornaConta() {
+    if (!S.conta) return;
+    S.conta.innerHTML = "";
+    S.conta.append("Battiti giusti:", el("b", { text: S.giusti + " su " + S.battiti }));
+  }
+  // Grande scritta sotto il riquadro: numero in ms, oppure una parola quando il battito non vale.
+  function scrivi(ui, testo, sotto, bene, parola) {
+    ui.big.textContent = testo; ui.sub.textContent = sotto;
+    ui.big.className = "big" + (parola ? " parola" : "") + (bene ? " bene" : " male");
+  }
+  const ERRORI = {
+    entrambe: ["Modo non corretto", "Destra e sinistra sullo stesso battito: usa una mano sola, poi cambia"],
+    multiplo: ["Tocchi multipli", "Più di un tocco sullo stesso battito: ne vale uno solo"]
+  };
+  const ESITI = { ok: "Sincrono", anticipo: "Anticipo", ritardo: "Ritardo" };
+  // Un battito toccato = una riga nei dati.
+  function salvaBattito(sez, e) {
+    const ms = v => (v === null || v === undefined ? "" : Math.round(v * 1000));
+    const comune = { bpm: M.bpm, battute: M.meter };
+    if (sez === "sym") {
+      const x = descriviSym(e);
+      addTrial({ sezione: SEZ_SYM, tipo: e.manca ? "Solo " + (e.manca === "sx" ? "destro" : "sinistro") : "Sinistro e destro", ...comune,
+        tolleranza_cs: "sincronia " + TOL.sync + " / precisione " + TOL.prec, valore1: ms(e.sx), valore2: ms(e.dx),
+        esito: x.esito + (e.scarto !== null && e.scarto !== undefined ? " · scarto " + ms(e.scarto) + " ms" : "") });
+      return;
+    }
+    let esito = ESITI[e.esito];
+    if (e.esito === "entrambe") esito = "Modo non corretto: destra e sinistra sullo stesso battito";
+    else if (e.esito === "multiplo") esito = "Tocchi multipli sullo stesso battito";
+    else if (e.esito === "mano") esito = "Mano sbagliata: attesa " + sideName(e.attesa);
+    else if (sez === "rec") esito += " · " + sideName(e.mano);
+    addTrial({ sezione: sez === "rec" ? SEZ_REC : SEZ_SYNC,
+      tipo: sez === "sync" ? "Tap sul metronomo" : e.esito === "entrambe" ? "Destra e sinistra" : e.mano === "dx" ? "Destra" : "Sinistra",
+      ...comune, tolleranza_cs: TOL.sync, valore1: ms(e.err), valore2: "", esito });
+    if (sez === "sync") {
+      S.sync.hist.unshift({ esito: ESITI[e.esito] || "Tocchi multipli", ms: e.err });
+      S.sync.hist = S.sync.hist.slice(0, 12);
+      renderHist();
+    }
+  }
+
+  // ---------- Respiro: pallina che percorre una curva gaussiana ----------
+  // Ogni battuta = una campana intera, da un muro all'altro. Ritmo da 4 a 20 BPM.
+  // Sezione a sé: la pallina in alto, sotto i comandi e (se attivo) il pannello touch sinistra/destra.
+  const R_BPM_MIN = 4, R_BPM_MAX = 20;
+  const R_SIL_MIN = 0.5, R_SIL_MAX = 2;
+  const R = {
+    bpm: 7, running: false, walls: true, silence: 1,
+    touch: true, tol: 250, lastTap: null,
+    phase: 0, crossing: 0, last: 0, raf: 0, osc: null, gain: null, ui: null, wallHit: {},
+    wallT: 0, wallSide: -1          // ultimo contatto con un muro: istante (ms) e lato (-1 sinistra, +1 destra)
+  };
+  const R_SIGMA = 0.33;                                   // gaussiana normale (mesocurtica), code molto attenuate
+  const R_E1 = Math.exp(-1 / (2 * R_SIGMA * R_SIGMA));     // valore ai muri, sottratto perché le code arrivino a zero
+  const R_F_TAIL = 440;                                    // acuto alle code; all'apice un'ottava sotto (220 Hz)
+  const R_GREEN = "rgba(67,160,71,.8)";
+  const fmtNum = (v, d) => v.toFixed(d).replace(".", ",");
+
+  function bell(x) {
+    return Math.max(0, (Math.exp(-x * x / (2 * R_SIGMA * R_SIGMA)) - R_E1) / (1 - R_E1));
+  }
+  // Posizione orizzontale (-1..1) in funzione della fase della battuta (0..1).
+  // Velocità nulla ai muri e all'apice: rallentamento massimo in entrambi i punti.
+  function respiroX(p) {
+    const ease = u => (1 - Math.cos(Math.PI * u)) / 2;
+    return p < 0.5 ? -1 + ease(p * 2) : ease(p * 2 - 1);
+  }
+  function respiroPos() {
+    const dir = R.crossing % 2 === 0 ? 1 : -1;            // battute pari: sinistra → destra; dispari: destra → sinistra
+    return dir * respiroX(R.phase);
+  }
+
+  // ---------- Feedback del pannello touch: schermo, vibrazione, suono ----------
+  function vibrate(pattern) {
+    const AB = androidBridge();
+    try {
+      if (AB && AB.vibrate) { AB.vibrate(Array.isArray(pattern) ? pattern.join(",") : String(pattern)); return; }
+    } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
+  }
+  function respiroFlash(color) {
+    const f = el("div", { class: "sflash", style: { background: color } });
+    document.body.appendChild(f);
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => f.remove(), 220)));
+  }
+  // Suono positivo: due note ascendenti, brevi e morbide
+  function positiveSound() {
+    ensureAudio();
+    const t = ctx.currentTime;
+    [660, 880].forEach((freq, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine"; o.frequency.value = freq;
+      const s = t + i * 0.09;
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.exponentialRampToValueAtTime(0.3, s + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.2);
+      o.connect(g); g.connect(master);
+      o.start(s); o.stop(s + 0.22);
+    });
+  }
+
+  // Un tocco vale se cade sul lato giusto, vicino al contatto della pallina con quel muro (prima o dopo).
+  function respiroTap(side, ts) {
+    if (!R.running || !R.touch) return;
+    const Tms = 60000 / R.bpm;
+    // Il prossimo muro si calcola dalla posizione attuale: resta giusto anche se si cambiano i BPM a metà corsa.
+    const walls = [{ t: R.wallT, s: R.wallSide }, { t: R.last + (1 - R.phase) * Tms, s: -R.wallSide }];
+    const w = Math.abs(ts - walls[0].t) <= Math.abs(ts - walls[1].t) ? walls[0] : walls[1];
+    const err = ts - w.t;                                  // negativo = anticipo, positivo = ritardo
+    const tapSide = side === "sx" ? -1 : 1;
+    const inside = w.s === tapSide && Math.abs(err) <= R.tol;
+    const ui = R.ui;
+    const txt = (err >= 0 ? "+" : "−") + Math.abs(Math.round(err)) + " ms" + (w.s === tapSide ? "" : " · lato sbagliato");
+    R.lastTap = { inside, txt };
+    if (ui) {
+      ui.halves[side].flash(inside ? "g" : "r");
+      ui.halves[side].setText(txt);
+      ui.result.textContent = (inside ? "Sincrono · " : (w.s !== tapSide ? "Fuori · " : (err < 0 ? "Anticipo · " : "Ritardo · "))) + txt;
+      ui.result.style.color = inside ? "#69f0ae" : "#ff8a80";
+    }
+    if (inside) {
+      respiroFlash(R_GREEN); vibrate(60); positiveSound();
+    } else {
+      respiroFlash(RED_FULL); vibrate([70, 60, 70, 60, 160]); dissonant();
+    }
+  }
+
+  function leaveRespiro() {
+    stopRespiro();
+    R.ui = null;
+  }
+
+  function respiroBody() {
+    if (M.running) stopMetro();                           // il metronomo principale non deve sovrapporsi
+    ensureAudio();
+    const canvas = el("canvas", { class: "breath-canvas" });
+    const bpmNum = el("div", { class: "breath-bpm", text: String(R.bpm) });
+    const period = el("div", { class: "hint", style: { textAlign: "center", marginTop: "8px" } });
+    const minus = el("button", { class: "breath-round", "aria-label": "Diminuisci BPM", text: "−", onclick: () => setRespiroBpm(R.bpm - 1) });
+    const plus = el("button", { class: "breath-round", "aria-label": "Aumenta BPM", text: "+", onclick: () => setRespiroBpm(R.bpm + 1) });
+    const play = el("button", { class: "bigbtn breath-play", onclick: () => { R.running ? stopRespiro() : startRespiro(); } });
+    const wallBtn = el("button", { class: "breath-toggle", onclick: () => { R.walls = !R.walls; updateRespiroUI(); drawRespiro(); } });
+    const silLbl = el("div", { class: "label" });
+    const sil = el("input", { type: "range", class: "cur", min: R_SIL_MIN, max: R_SIL_MAX, step: 0.05, "aria-label": "Silenzio vicino ai muri", style: { "--c": "#f48fb1" } });
+    sil.value = R.silence; riempi(sil);
+    sil.addEventListener("input", () => { R.silence = +sil.value; riempi(sil); updateRespiroUI(); });
+
+    // Pannello touch sinistra/destra
+    const touchBtn = el("button", { class: "breath-toggle", onclick: () => { R.touch = !R.touch; updateRespiroUI(); requestAnimationFrame(drawRespiro); } });
+    const halves = { sx: makeHalf("SINISTRA"), dx: makeHalf("DESTRA") };
+    const pad = el("div", { class: "pad2" }, [halves.sx.node, halves.dx.node]);
+    pad.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      if (!R.running) { toast("Premi prima AVVIA"); return; }
+      const r = pad.getBoundingClientRect();
+      respiroTap(e.clientX < r.left + r.width / 2 ? "sx" : "dx", e.timeStamp);
+    });
+    const result = el("div", { class: "breath-result" });
+    const tolBox = tolSlider({
+      title: "Tolleranza del tocco", hint: "Quanto il tocco può distare dal momento in cui la pallina arriva al muro.", color: "#f48fb1", min: 5,
+      get: () => R.tol / 10, set: v => { R.tol = v * 10; },
+      limit: () => {
+        const half = 30000 / R.bpm;
+        return { ms: half, text: "A " + R.bpm + " BPM conta solo il lato: il muro più vicino è sempre entro " + fmtNum(half / 1000, 2) + " s." };
+      }
+    });
+
+    R.ui = { canvas, bpmNum, period, minus, plus, play, wallBtn, silLbl, touchBtn, tolBox, pad, halves, result };
+    const node = el("div", { class: "breath-body" }, [
+      // Tutto ciò che serve durante l'esercizio sta in una sola schermata: traccia, aree touch e tre tasti piccoli.
+      el("div", { class: "breath-main" }, [el("div", { class: "breath-stage" }, [canvas, result]), pad]),
+      el("div", { class: "breath-row" }, [wallBtn, play, touchBtn]),
+      el("div", { class: "breath-bpmrow" }, [minus, el("div", { class: "breath-bpmbox" }, [bpmNum, el("div", { class: "breath-unit", text: "BPM" })]), plus]),
+      // Regolazioni: sotto, da usare prima di iniziare.
+      el("div", { class: "breath-inner" }, [
+        silLbl, sil,
+        tolBox,
+        period,
+        el("div", { class: "hint", style: { marginTop: "10px" }, text: "Tocca a sinistra quando la pallina tocca il muro sinistro, a destra per il muro destro. La tolleranza non è stretta: serve solo a sentirsi in sintonia col ritmo. Verde e vibrazione breve = nel range; rosso, vibrazione di errore e suono basso = fuori. Il suono si abbassa di un'ottava salendo verso l'apice e torna acuto verso le code; vicino ai muri il suono tace." })
+      ])
+    ]);
+    R.ui.body = node;
+    updateRespiroUI();
+    requestAnimationFrame(() => {                          // il canvas ha una misura solo dopo l'inserimento nella pagina
+      if (window.innerHeight < 480) document.getElementById("pageSections").scrollTop = node.offsetTop;   // schermo basso: subito traccia e aree touch
+      drawRespiro();
+    });
+    return node;
+  }
+
+  function setRespiroBpm(v) {
+    R.bpm = Math.max(R_BPM_MIN, Math.min(R_BPM_MAX, v));
+    updateRespiroUI();
+  }
+
+  function updateRespiroUI() {
+    const ui = R.ui;
+    if (!ui) return;
+    ui.bpmNum.textContent = R.bpm;
+    ui.minus.disabled = R.bpm <= R_BPM_MIN;
+    ui.plus.disabled = R.bpm >= R_BPM_MAX;
+    ui.period.textContent = "Una campana completa ogni " + fmtNum(60 / R.bpm, 1) + " s";
+    ui.play.textContent = R.running ? "FERMA" : "AVVIA";
+    ui.play.classList.toggle("stop", R.running);
+    ui.wallBtn.textContent = "Linee: " + (R.walls ? "ON" : "OFF");
+    ui.wallBtn.classList.toggle("on", R.walls);
+    ui.silLbl.textContent = "Silenzio vicino ai muri: " + fmtNum(R.silence, 2) + " s";
+    ui.touchBtn.textContent = "Touch: " + (R.touch ? "ON" : "OFF");
+    ui.touchBtn.classList.toggle("on", R.touch);
+    ui.pad.style.display = R.touch ? "" : "none";
+    ui.tolBox.style.display = R.touch ? "" : "none";
+    ui.result.style.display = R.touch ? "" : "none";
+    ui.body.classList.toggle("notouch", !R.touch);
+    tolRefresh.forEach(f => f());
+    savePrefs();
+  }
+
+  function startRespiro() {
+    ensureAudio();
+    if (R.running) return;
+    R.osc = ctx.createOscillator();
+    R.osc.type = "sine";
+    R.osc.frequency.value = R_F_TAIL;
+    R.gain = ctx.createGain();
+    R.gain.gain.value = 0;
+    R.osc.connect(R.gain);
+    R.gain.connect(master);
+    R.osc.start();
+    R.running = true;
+    R.phase = 0; R.crossing = 0; R.wallHit = {};
+    R.last = performance.now();
+    R.wallT = R.last; R.wallSide = -1;                     // si parte dal muro sinistro
+    R.raf = requestAnimationFrame(respiroFrame);
+    updateRespiroUI();
+  }
+
+  function stopRespiro() {
+    R.running = false;
+    cancelAnimationFrame(R.raf);
+    if (R.osc && ctx) {
+      try {
+        R.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+        R.osc.stop(ctx.currentTime + 0.2);
+      } catch (e) {}
+    }
+    R.osc = null; R.gain = null;
+    R.phase = 0; R.crossing = 0;
+    updateRespiroUI();
+    drawRespiro();
+  }
+
+  function respiroFrame(now) {
+    if (!R.running) return;
+    const dt = Math.min(0.1, Math.max(0, (now - R.last) / 1000));
+    R.last = now;
+    const T = 60 / R.bpm;                                   // durata di una campana
+    R.phase += dt / T;
+    while (R.phase >= 1) {                                  // contatto con il muro: la pallina inverte la direzione
+      R.phase -= 1;
+      R.crossing++;
+      const side = R.crossing % 2 === 0 ? -1 : 1;
+      R.wallHit[side] = now;
+      R.wallT = now - R.phase * T * 1000;                   // istante esatto del contatto (prima di questo fotogramma)
+      R.wallSide = side;
+    }
+    const x = respiroPos();
+    const elapsed = R.phase * T;
+    const sil = Math.min(R.silence, T * 0.45);              // a BPM alti il silenzio non può occupare tutta la battuta
+    const silent = elapsed < sil || (T - elapsed) < sil;
+    const t = ctx.currentTime;
+    R.osc.frequency.setTargetAtTime(R_F_TAIL * Math.pow(2, -bell(x)), t, 0.03);
+    R.gain.gain.setTargetAtTime(silent ? 0 : 0.22, t, 0.06);
+    drawRespiro();
+    R.raf = requestAnimationFrame(respiroFrame);
+  }
+
+  function drawRespiro() {
+    const ui = R.ui;
+    if (!ui) return;
+    const c = ui.canvas;
+    const dpr = window.devicePixelRatio || 1;
+    const w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+    }
+    const g = c.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+
+    const padX = Math.max(22, w * 0.06), top = 40, base = h - 30;
+    const X = v => padX + (v + 1) / 2 * (w - 2 * padX);
+    const Y = v => base - v * (base - top);
+
+    // linea di base
+    g.strokeStyle = "#3a3040";
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(X(-1), base); g.lineTo(X(1), base); g.stroke();
+
+    // curva a campana
+    g.strokeStyle = "#f48fb1";
+    g.lineWidth = 3;
+    g.lineJoin = "round";
+    g.beginPath();
+    for (let i = 0; i <= 240; i++) {
+      const xv = -1 + 2 * i / 240;
+      if (i === 0) g.moveTo(X(xv), Y(bell(xv))); else g.lineTo(X(xv), Y(bell(xv)));
+    }
+    g.stroke();
+
+    // muri: linee di contatto (precisione temporale)
+    if (R.walls) {
+      const now = performance.now();
+      [-1, 1].forEach(side => {
+        const hit = R.wallHit[side] && now - R.wallHit[side] < 220;
+        g.strokeStyle = hit ? "#ffffff" : "#f8bbd0";
+        g.lineWidth = hit ? 7 : 4;
+        g.beginPath(); g.moveTo(X(side), base + 8); g.lineTo(X(side), top - 20); g.stroke();
+      });
+    }
+
+    // pallina
+    const x = respiroPos();
+    const r = Math.max(10, Math.min(16, w * 0.03));
+    const bx = X(x), by = Y(bell(x)) - r;
+    g.save();
+    g.shadowColor = "#f48fb1";
+    g.shadowBlur = 18;
+    g.fillStyle = "#ffffff";
+    g.beginPath(); g.arc(bx, by, r, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+
+  // 2) Sincronia (un solo riquadro)
+  function syncBody() {
+    const sy = S.sync;
+    const pad = el("div", { class: "pad", tabindex: "0", role: "button", text: M.running ? "TOCCA A TEMPO" : "Premi AVVIA LA PROVA per iniziare" });
+    const big = el("div", { class: "big", text: "--" });
+    const sub = el("div", { class: "bigsub", text: "Nessun tocco ancora" });
+    const hist = el("div", {});
+    sy.ui = { pad, big, sub, hist };
+    renderHist();
+    pad.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      riceviTocco("dx", e.timeStamp);
+    });
+    pad.addEventListener("keydown", e => {
+      if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); riceviTocco("dx", e.timeStamp); }
+    });
+    const k = el("input", { type: "checkbox", checked: sy.flash });
+    k.addEventListener("change", () => { sy.flash = k.checked; savePrefs(); });
+    return el("div", {}, [
+      startButton(),
+      el("div", { class: "box" }, [pad, big, sub, conta()]),
+      sliderA(),
+      el("label", { class: "chk" }, [k, el("span", { text: "Lampo verde sui tocchi in tolleranza" })]),
+      el("div", { class: "label", text: "Ultimi tocchi" }), hist
+    ]);
+  }
+  function mostraSync(e) {
+    const ui = S.sync.ui;
+    if (!ui) return;
+    if (e.fase === "attesa") { flash(ui.pad, "t"); return; }
+    if (e.esito === "ok") {
+      scrivi(ui, fmtMs(e.err), "Sincrono", true);
+      if (S.sync.flash) flash(ui.pad, "green");
+      return;
+    }
+    if (ERRORI[e.esito]) scrivi(ui, ERRORI[e.esito][0], ERRORI[e.esito][1], false, true);
+    else scrivi(ui, fmtMs(e.err), ESITI[e.esito], false);
+    flash(ui.pad, "red"); redFlash(); dissonant();
+  }
+  function renderHist() {
+    const box = S.sync.ui && S.sync.ui.hist;
+    if (!box) return;
+    box.innerHTML = "";
+    if (!S.sync.hist.length) { box.appendChild(el("div", { class: "hint", text: "Ancora nessun tocco." })); return; }
+    S.sync.hist.forEach(h => {
+      const cls = { Sincrono: "b-ok", Anticipo: "b-early", Ritardo: "b-late" }[h.esito] || "b-modo";
+      box.appendChild(el("span", { class: "badge " + cls, text: cls === "b-modo" ? h.esito : fmtMs(h.ms) + " · " + h.esito }));
+    });
+  }
+
+  const LEGEND_BIL = "Verde: nel tempo. Rosso: fuori tolleranza col metronomo (si colora il lato sbagliato). " +
+    "Giallo: entrambi nel tempo ma destra e sinistra sfasate (si colora solo il lato in ritardo). " +
+    "Viola: errore col metronomo e di precisione insieme. Un solo tocco per mano a ogni battito: quelli in più non valgono.";
+
+  // 3) Bilaterale simmetrica: un tocco destro e uno sinistro sullo stesso battito, insieme.
+  function symBody() {
+    const { pad, halves } = bilateralPad();
+    const big = el("div", { class: "big", text: "--" });
+    const sub = el("div", { class: "bigsub", text: "Tocca destra e sinistra insieme, a tempo" });
+    S.sym.ui = { halves, big, sub };
+    return el("div", {}, [
+      startButton(),
+      pad, el("div", { class: "box" }, [big, sub, conta()]),
+      sliderA(),
+      sliderB(),
+      el("div", { class: "box" }, [el("div", { class: "hint", text: LEGEND_BIL })])
+    ]);
+  }
+  function descriviSym(e) {
+    const lato = x => (x === "sx" ? "sinistro" : "destro");
+    if (e.esito === "multiplo") return { c: { sx: "r", dx: "r" }, esito: "Tocchi multipli: " + lato(e.mano) + " ripetuto", msg: "Più tocchi della stessa mano sullo stesso battito: ne vale uno solo" };
+    if (e.esito === "viola") return { c: { sx: "p", dx: "p" }, esito: "Viola: sincronia e precisione", msg: "Errore col metronomo e di precisione insieme" };
+    if (e.esito === "rosso") return { c: { sx: e.badL ? "r" : "g", dx: e.badR ? "r" : "g" },
+      esito: e.badL && e.badR ? "Rosso: entrambi fuori sincronia" : "Rosso: " + (e.badL ? "sinistro" : "destro") + " fuori sincronia", msg: "Fuori tolleranza col metronomo" };
+    if (e.esito === "giallo") return { c: { sx: e.dopo === "sx" ? "y" : "g", dx: e.dopo === "dx" ? "y" : "g" },
+      esito: e.manca ? "Giallo: manca il tocco " + lato(e.manca) : "Giallo: " + lato(e.dopo) + " in ritardo",
+      msg: e.manca ? "Tocco senza compagno sull'altro lato" : "Destra e sinistra sfasate" };
+    return { c: { sx: "g", dx: "g" }, esito: "Verde: entrambi sincroni", msg: "Entrambi nel tempo" };
+  }
+  function mostraSym(e) {
+    const ui = S.sym.ui;
+    if (!ui) return;
+    if (e.fase === "attesa") { ui.halves[e.mano].flash("t"); return; }
+    const x = descriviSym(e);
+    if (e.esito === "viola") { clusterSound(); screenFlash(PURPLE_EDGE, true); }
+    else if (e.esito === "rosso" || e.esito === "multiplo") { dissonant(); screenFlash(RED_EDGE, true); }
+    ui.halves.sx.flash(x.c.sx); ui.halves.dx.flash(x.c.dx);
+    ui.halves.sx.setText(e.sx !== null ? fmtMs(e.sx) : "nessun tocco");
+    ui.halves.dx.setText(e.dx !== null ? fmtMs(e.dx) : "nessun tocco");
+    scrivi(ui, x.esito.split(":")[0], x.msg + (e.scarto !== null ? " · scarto tra i tocchi " + Math.round(e.scarto * 1000) + " ms" : ""), e.esito === "ok", true);
+  }
+  // Suono cacofonico distinto per gli errori combinati (≈280 ms, diverso da quello del rosso)
+  function clusterSound() {
+    ensureAudio();
+    const t = ctx.currentTime;
+    for (let k = 0; k < 4; k++) {
+      [300, 317, 455, 463, 1015].forEach(f => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        const s = t + k * 0.07;
+        o.type = "square"; o.frequency.value = f * (1 + k * 0.02);
+        g.gain.setValueAtTime(0.0001, s);
+        g.gain.exponentialRampToValueAtTime(0.12, s + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, s + 0.06);
+        o.connect(g); g.connect(master);
+        o.start(s); o.stop(s + 0.07);
+      });
+    }
+  }
+
+  // 4) Bilaterale reciproca: le mani si alternano a ogni battito; il primo tocco giusto decide il lato di partenza.
+  function recBody() {
+    const st = S.rec;
+    const { pad, halves } = bilateralPad();
+    const next = el("div", { class: "nextbox" });
+    const big = el("div", { class: "big", text: "--" });
+    const sub = el("div", { class: "bigsub", text: "Alterna destra e sinistra, a tempo" });
+    st.ui = { halves, next, big, sub };
+    st.mano = undefined;
+    mostraMano(null);
+    return el("div", {}, [
+      startButton(),
+      next, pad, el("div", { class: "box" }, [big, sub, conta()]),
+      el("button", { class: "goto", text: "Ricomincia l'alternanza", onclick: () => { if (S.giudice) S.giudice.ricomincia(); mostraMano(null); toast("Scegli tu da quale mano ripartire"); } }),
+      sliderA(),
+      el("div", { class: "box" }, [el("div", { class: "hint", text:
+        "Un battito con una mano, il successivo con l'altra. Il primo tocco giusto decide da che lato si parte; se salti un battito, l'alternanza va avanti lo stesso. " +
+        "Verde: mano giusta e nel tempo (cursore A). Rosso: fuori tempo, mano sbagliata, più tocchi sullo stesso battito, oppure «Modo non corretto» se tocchi destra e sinistra insieme." })])
+    ]);
+  }
+  function mostraMano(mano) {
+    const st = S.rec, ui = st.ui;
+    if (!ui || st.mano === mano) return;                  // si ridisegna solo quando cambia
+    st.mano = mano;
+    ui.next.innerHTML = "";
+    if (!mano) ui.next.append("Prossimo tocco: ", el("b", { text: "DESTRA o SINISTRA" }), " (a scelta)");
+    else ui.next.append("Prossimo tocco: ", el("b", { text: mano === "dx" ? "DESTRA" : "SINISTRA" }));
+    ui.halves.sx.setExpected(mano === "sx");
+    ui.halves.dx.setExpected(mano === "dx");
+  }
+  function mostraRec(e) {
+    const ui = S.rec.ui;
+    if (!ui) return;
+    const half = ui.halves[e.mano];
+    if (e.fase === "attesa") { half.flash("t"); return; }
+    if (e.esito === "ok") {
+      half.flash("g"); half.setText(fmtMs(e.err));
+      scrivi(ui, fmtMs(e.err), "Sincrono · " + sideName(e.mano), true);
+      return;
+    }
+    if (e.esito === "entrambe") { ui.halves.sx.flash("r"); ui.halves.dx.flash("r"); } else half.flash("r");
+    if (ERRORI[e.esito]) scrivi(ui, ERRORI[e.esito][0], ERRORI[e.esito][1], false, true);
+    else if (e.esito === "mano") scrivi(ui, "Mano sbagliata", "Hai toccato " + sideName(e.mano) + ", toccava alla " + sideName(e.attesa), false, true);
+    else scrivi(ui, fmtMs(e.err), ESITI[e.esito] + " · " + sideName(e.mano), false);
+    half.setText(e.esito === "mano" ? "mano sbagliata" : ERRORI[e.esito] ? "" : fmtMs(e.err));
+    dissonant(); screenFlash(RED_EDGE, true);
+  }
+
+  // 5) Dati e statistiche
+  function stats(list) {
+    // Tocchi confrontati col battito: Sincronia e Bilaterale reciproca (come prima, quando la reciproca era dentro Sincronia).
+    // Contano anche i battiti sbagliati (modo non corretto, tocchi multipli, mano sbagliata): abbassano la percentuale di giusti.
+    const inizia = (r, re) => re.test(String(r.esito));
+    const isBeat = r => inizia(r, /^(Sincrono|Anticipo|Ritardo|Modo non corretto|Tocchi multipli|Mano sbagliata)/);
+    const sync = list.filter(r => (r.sezione === SEZ_SYNC || r.sezione === SEZ_REC) && isBeat(r));
+    const two = list.filter(isSym);
+    const bpm = list.filter(r => r.sezione === "Misura BPM");
+    const inside = sync.filter(r => String(r.esito).startsWith("Sincrono")).length;
+    const puliti = sync.filter(r => inizia(r, /^(Sincrono|Anticipo|Ritardo)/));   // l'errore medio ha senso solo con un tocco per battito
+    return {
+      modo: list.filter(r => inizia(r, /^Modo non corretto/)).length,
+      multi: list.filter(r => inizia(r, /^Tocchi multipli/)).length,
+      total: list.length,
+      sync: sync.length, inside,
+      early: sync.filter(r => String(r.esito).startsWith("Anticipo")).length,
+      late: sync.filter(r => String(r.esito).startsWith("Ritardo")).length,
+      avgAbs: puliti.length ? puliti.reduce((a, r) => a + Math.abs(Number(r.valore1) || 0), 0) / puliti.length : null,
+      two: two.length,
+      green: two.filter(r => String(r.esito).startsWith("Verde")).length,
+      yel: two.filter(r => String(r.esito).startsWith("Giallo")).length,
+      red: two.filter(r => String(r.esito).startsWith("Rosso")).length,
+      viola: two.filter(r => String(r.esito).startsWith("Viola")).length,
+      rec: list.filter(r => r.sezione === SEZ_REC).length,
+      alt: list.filter(r => r.sezione === SEZ_REC && inizia(r, /alternanza|^Mano sbagliata/)).length,
+      bpm: bpm.length
+    };
+  }
+  function card(n, text, bg) {
+    return el("div", { class: "stat", style: bg ? { background: bg } : {} }, [
+      el("div", { class: "n", text: String(n) }),
+      el("div", { class: "t", text })
+    ]);
+  }
+  function storageAvailable() {
+    try { localStorage.setItem("ritmo_test", "1"); localStorage.removeItem("ritmo_test"); return true; }
+    catch (e) { return false; }
+  }
+  function dataBody() {
+    const list = loadTrials();
+    const s = stats(list);
+    const root = el("div", {});
+    if (!storageAvailable()) {
+      root.appendChild(el("div", { class: "errbox", text: "Attenzione: questo browser non salva i dati in modo permanente. Le prove restano solo finché la pagina è aperta: usa Esporta o Copia tutte prima di chiuderla." }));
+    }
+    if (!list.length) {
+      root.appendChild(el("div", { class: "empty", text: "Ancora nessuna prova. Usa Sincronia, Bilaterale simmetrica o Bilaterale reciproca: le misure compariranno qui." }));
+      return root;
+    }
+    root.appendChild(el("div", { class: "box" }, [
+      el("div", { class: "cards" }, [
+        card(s.total, s.total === 1 ? "battito salvato" : "battiti salvati"),
+        card(pct(s.inside, s.sync), s.sync ? "giusti su " + s.sync + " battiti" : "nessun battito di sincronia"),
+        card(s.avgAbs !== null ? Math.round(s.avgAbs) + " ms" : "–", "errore medio dal battito"),
+        card(pct(s.green, s.two), s.two ? "verdi su " + s.two + " coppie bilaterali simmetriche" : "nessuna prova bilaterale simmetrica")
+      ])
+    ]));
+
+    if (s.sync) {
+      const last = list.filter(r => (r.sezione === SEZ_SYNC || r.sezione === SEZ_REC) && /^(Sincrono|Anticipo|Ritardo)/.test(String(r.esito))).slice(0, 30).reverse();
+      const maxMs = Math.max(200, ...last.map(r => Math.abs(Number(r.valore1) || 0)));   // la scala segue gli scarti più ampi
+      const chart = el("div", { class: "chart" }, [el("div", { class: "axis" })]);
+      last.forEach(r => {
+        const ms = Math.max(-maxMs, Math.min(maxMs, Number(r.valore1) || 0));
+        const h = Math.abs(ms) / maxMs * 50;
+        const e = String(r.esito);
+        const col = e.startsWith("Sincrono") ? "#69f0ae" : (e.startsWith("Anticipo") ? "#ffb300" : "#e040fb");
+        chart.appendChild(el("div", { class: "bar-wrap" }, [
+          el("div", { class: "bar", style: { background: col, height: Math.max(3, h) + "%", top: ms >= 0 ? (50 - h) + "%" : "50%" } })
+        ]));
+      });
+      root.appendChild(el("div", { class: "box" }, [
+        el("div", { class: "label", text: "Ultimi tocchi di sincronia (anche bilaterale reciproca)" }),
+        el("div", { class: "hint", text: "Ogni barra è un tocco. Sopra la linea: ritardo. Sotto: anticipo. Più è alta, più è lontano dal battito." }),
+        chart,
+        el("div", { class: "legend-row" }, [
+          el("span", {}, [el("span", { class: "dot-l", style: { background: "#69f0ae" } }), "Sincrono (" + s.inside + ")"]),
+          el("span", {}, [el("span", { class: "dot-l", style: { background: "#ffb300" } }), "Anticipo (" + s.early + ")"]),
+          el("span", {}, [el("span", { class: "dot-l", style: { background: "#e040fb" } }), "Ritardo (" + s.late + ")"])
+        ])
+      ]));
+    }
+
+    root.appendChild(el("div", { class: "box" }, [
+      el("div", { class: "label", text: "Esporta" }),
+      el("div", { class: "hint", text: "Excel: foglio Riepilogo e foglio Prove. Copia: testo con l'orario di ogni misurazione, pronto per mail o WhatsApp." }),
+      el("div", { class: "actions" }, [
+        el("button", { class: "btn primary", text: "Esporta Excel", onclick: exportXlsx }),
+        el("button", { class: "btn", text: "Copia tutte", onclick: shareAll })
+      ]),
+      el("div", { class: "actions" }, [
+        el("button", {
+          class: "btn danger", style: { gridColumn: "1 / -1" },
+          text: confirmKey === "all" ? "Tocca di nuovo per eliminare TUTTO" : "Elimina tutte le prove",
+          onclick: () => {
+            if (confirmKey === "all") { confirmKey = null; saveTrials([]); renderSections(); }
+            else { confirmKey = "all"; renderSections(); }
+          }
+        })
+      ])
+    ]));
+
+    root.appendChild(el("div", { class: "label", text: "Elenco prove (più recenti in alto)" }));
+    if (list.length > 300) root.appendChild(el("div", { class: "hint", text: "Qui vedi le ultime 300: Esporta Excel le contiene tutte e " + list.length + "." }));
+    let lastDay = null;
+    list.slice(0, 300).forEach(r => {
+      const day = String(r.data).split(",")[0];
+      if (day !== lastDay) { root.appendChild(el("div", { class: "day", text: day })); lastDay = day; }
+      root.appendChild(trialItem(r));
+    });
+    return root;
+  }
+  function trialItem(r) {
+    const e = String(r.esito);
+    const cls = e.startsWith("Sincrono") || e.startsWith("Verde") ? "b-ok"
+      : e.startsWith("Anticipo") ? "b-early"
+      : e.startsWith("Ritardo") ? "b-late"
+      : e.startsWith("Giallo") ? "b-yel"
+      : e.startsWith("Rosso") ? "b-bad"
+      : /^(Modo|Tocchi multipli|Mano)/.test(e) ? "b-modo"
+      : e.startsWith("Viola") ? "b-viola" : "";
+    const value = isSym(r) ? "Sinistro " + fmtVal(r.valore1) + " · Destro " + fmtVal(r.valore2)
+      : r.sezione === "Misura BPM" ? r.valore1 + " BPM"
+      : fmtVal(r.valore1);
+    const armed = confirmKey === "row-" + r.id;
+    const del = el("button", { class: "ibtn danger" + (armed ? " armed" : ""), "aria-label": "Elimina prova", text: armed ? "Conferma" : "🗑" });
+    del.onclick = () => {
+      if (armed) { confirmKey = null; saveTrials(loadTrials().filter(x => x.id !== r.id)); renderSections(); }
+      else { confirmKey = "row-" + r.id; renderSections(); }
+    };
+    const copy = el("button", { class: "ibtn", "aria-label": "Copia questa misura", text: "⧉", onclick: () => copyText(trialBlock(r)) });
+    return el("div", { class: "item" }, [
+      el("div", { class: "m" }, [
+        el("div", { class: "tt", text: sezName(r.sezione) + " · " + r.tipo }),
+        el("div", { class: "ss", text: r.data + " · " + value }),
+        el("div", {}, [el("span", { class: "badge " + cls, text: e })])
+      ]),
+      copy, del
+    ]);
+  }
+
+  // Testo copiabile: prima l'orario della misurazione, poi i dati
+  function trialBlock(r) {
+    const lines = ["Misurazione: " + r.data, "Sezione: " + sezName(r.sezione) + " · " + r.tipo];
+    if (r.sezione === "Misura BPM") lines.push("BPM misurato: " + r.valore1);
+    else if (isSym(r)) lines.push("Sinistro: " + fmtVal(r.valore1) + " · Destro: " + fmtVal(r.valore2));
+    else lines.push("Errore dal battito: " + fmtVal(r.valore1));
+    let cond = "BPM metronomo: " + r.bpm + " · Tempi per battuta: " + r.battute;
+    if (r.tolleranza_cs !== "" && r.tolleranza_cs !== undefined) cond += " · Tolleranza: " + r.tolleranza_cs + " cs";
+    lines.push(cond);
+    lines.push("Esito: " + r.esito);
+    return lines.join("\n");
+  }
+  function shareAll() {
+    const list = loadTrials();
+    if (!list.length) { toast("Nessuna prova da copiare"); return; }
+    const s = stats(list);
+    const head = "RIEPILOGO PROVE RITMO\nProve: " + s.total + " · Sincroni: " + pct(s.inside, s.sync) +
+      " · Errore medio: " + (s.avgAbs !== null ? Math.round(s.avgAbs) + " ms" : "–");
+    copyText(head + "\n\n" + list.map(trialBlock).join("\n\n"));
+  }
+  // La libreria Excel è il file xlsx.full.min.js accanto alla pagina (funziona senza internet).
+  // Solo nella versione web, se il file manca, si usa la copia pubblica su cdnjs.
+  let xlsxLoading = null;
+  function loadScript(url) {
+    return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = url; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+  }
+  function ensureXlsx() {
+    if (typeof XLSX !== "undefined") return Promise.resolve(true);
+    if (!xlsxLoading) {
+      xlsxLoading = loadScript("xlsx.full.min.js")
+        .catch(() => loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"))
+        .then(() => typeof XLSX !== "undefined", () => { xlsxLoading = null; return false; });
+    }
+    return xlsxLoading;
+  }
+  let exporting = false;
+  async function exportXlsx() {
+    if (exporting) return;                 // doppio tocco: un solo file
+    const list = loadTrials();
+    if (!list.length) { toast("Nessuna prova da esportare"); return; }
+    exporting = true;
+    let ready = false;
+    try { ready = await ensureXlsx(); } finally { exporting = false; }
+    if (!ready) { toast("Excel non disponibile: usa Copia tutte"); return; }
+    const s = stats(list);
+    const summary = [
+      { Voce: "Battiti totali", Valore: s.total },
+      { Voce: "Battiti di sincronia e reciproca", Valore: s.sync },
+      { Voce: "Sincroni (%)", Valore: s.sync ? Math.round(s.inside / s.sync * 100) : "" },
+      { Voce: "Anticipi", Valore: s.early },
+      { Voce: "Ritardi", Valore: s.late },
+      { Voce: "Errore medio (ms)", Valore: s.avgAbs !== null ? Math.round(s.avgAbs) : "" },
+      { Voce: "Bilaterale simmetrica verdi", Valore: s.green },
+      { Voce: "Bilaterale simmetrica gialle", Valore: s.yel },
+      { Voce: "Bilaterale simmetrica rosse", Valore: s.red },
+      { Voce: "Bilaterale simmetrica viola", Valore: s.viola },
+      { Voce: "Bilaterale reciproca: battiti", Valore: s.rec },
+      { Voce: "Bilaterale reciproca: mano sbagliata", Valore: s.alt },
+      { Voce: "Bilaterale reciproca: modo non corretto", Valore: s.modo },
+      { Voce: "Tocchi multipli sullo stesso battito", Valore: s.multi }
+    ];
+    const rows = list.map(r => ({
+      "Data e ora": r.data, Sezione: sezName(r.sezione), Tipo: r.tipo, BPM: r.bpm, Tempi: r.battute,
+      "Tolleranza (cs)": r.tolleranza_cs, "Valore 1 (ms)": r.valore1, "Valore 2 (ms)": r.valore2, Esito: r.esito
+    }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), "Riepilogo");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Prove");
+    const AB = androidBridge();
+    if (AB) {
+      AB.saveFile("prove-ritmo.xlsx", XLSX.write(wb, { bookType: "xlsx", type: "base64" }), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      return;
+    }
+    XLSX.writeFile(wb, "prove-ritmo.xlsx");
+  }
+  // Nell'app Android il telefono offre copia, condivisione e salvataggio file tramite AndroidBridge.
+  function androidBridge() {
+    try { return window.AndroidBridge || (window.parent && window.parent.AndroidBridge) || null; }
+    catch (e) { return null; }
+  }
+  function copyText(text) {
+    const AB = androidBridge();
+    if (AB) { AB.shareText(text); return; }
+    if (navigator.share) {
+      navigator.share({ title: "Prove ritmo", text }).catch(() => fallbackCopy(text));
+    } else fallbackCopy(text);
+  }
+  function fallbackCopy(text) {
+    const ta = el("textarea", { style: { position: "fixed", opacity: "0" } });
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+    ta.remove();
+    toast(ok ? "Copiato: incollalo in mail o WhatsApp" : "Copia non riuscita");
+  }
+
+  window.addEventListener("resize", () => drawRespiro());
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { const was = M.running; stopMetro(); stopRespiro(); if (was) refreshTrial(); writePrefs(); } });
+  window.addEventListener("pagehide", () => { if (writeTimer) writeTrials(); if (prefTimer) writePrefs(); });
+
+  document.getElementById("keys").append(
+    ...TONES.map(t => el("span", {}, [el("i", { style: { background: t.color } }), t.name])),
+    el("span", {}, [el("i", { class: "sil" }), "Silenzio"]));
+  loadPrefs();
+  buildBpmSlider();
+  buildMeterSlider();
+  refreshStage();
+  renderMetroSettings();
+  renderSections();
+  try { if (window.frameElement && window.frameElement.dataset.view === "resp") window.irShow("resp"); } catch (e) {}
+})();
+</script>
+</body>
+</html>
