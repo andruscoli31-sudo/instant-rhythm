@@ -17,15 +17,17 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 
 /* Metronomo: barra compatta sempre in alto; "Regola" apre i cursori senza lasciare l'esercizio */
 #metro { flex: none; margin: 6px 12px 6px; padding: 8px; border-radius: 20px; background: #1a1a22; border: 2px solid #ffa726; max-height: calc(100% - 20px); overflow-y: auto; }
-#mbar { display: flex; align-items: center; gap: 6px; }
+button { font-family: inherit; }
+#mbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #playBtn { width: 54px; height: 54px; flex: none; border: 0; border-radius: 50%; background: #ffa726; color: #1a1000; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 #playBtn svg { width: 28px; height: 28px; }
 #playBtn.stop { background: #ff5252; color: #fff; }
 #mbar .round { width: 46px; height: 46px; font-size: 25px; }
-#mread { flex: 1; min-width: 0; text-align: center; line-height: 1.1; }
+#mread { flex: 99 0 auto; min-width: 0; text-align: center; line-height: 1.1; }
 #bpmNum { display: block; font-size: 32px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 #mread small { font-size: 12px; font-weight: 700; color: #ffcc80; white-space: nowrap; }
-#mtoggle { flex: none; min-height: 46px; padding: 0 12px; border: 0; border-radius: 14px; background: #3a2c14; color: #ffcc80; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+#mtoggle { flex: 1 0 auto; min-height: 46px; padding: 0 12px; border: 0; border-radius: 14px; background: #3a2c14; color: #ffcc80; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+@media (max-width: 359px) { #mbar { gap: 4px; } #playBtn { width: 48px; height: 48px; } #mbar .round { width: 40px; height: 44px; font-size: 22px; } #mread b { font-size: 24px; } #mread small { font-size: 11px; } #mtoggle { padding: 0 8px; font-size: 13px; } }
 #mtoggle.on { background: #ffa726; color: #1a1000; }
 #beats { display: flex; gap: 4px; margin-top: 8px; }
 #beats i { flex: 1; height: 8px; border-radius: 4px; background: var(--c); opacity: .45; }
@@ -72,7 +74,7 @@ details[open] > summary::after { content: "▴"; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip { min-height: 44px; min-width: 52px; padding: 0 12px; border-radius: 14px; border: 2px solid #33333f; background: #22222c; color: #f2f2f6; font-size: 15px; font-weight: 700; cursor: pointer; }
 .chip.on { background: var(--c, #f2f2f6); color: #111; border-color: var(--c, #f2f2f6); }
-.goto { margin-top: 14px; width: 100%; min-height: 52px; border: 0; border-radius: 14px; background: #2a2a36; color: #f2f2f6; font-size: 16px; font-weight: 700; cursor: pointer; }
+.goto { margin: 4px 0 12px; width: 100%; min-height: 52px; border: 0; border-radius: 14px; background: #2a2a36; color: #f2f2f6; font-size: 16px; font-weight: 700; cursor: pointer; }
 
 /* Sezioni: quattro riquadri grandi e colorati; toccandone uno si apre l'esercizio */
 .menu { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 760px; margin: 0 auto; }
@@ -1410,7 +1412,7 @@ details[open] > summary::after { content: "▴"; }
         const h = Math.abs(ms) / maxMs * 50;
         const e = String(r.esito);
         const col = e.startsWith("Sincrono") ? "#69f0ae" : (e.startsWith("Anticipo") ? "#ffb300" : "#e040fb");
-        chart.appendChild(el("div", { class: "bar-wrap" }, [
+        chart.appendChild(el("div", { class: "bar-wrap", style: { maxWidth: "22px" } }, [
           el("div", { class: "bar", style: { background: col, height: Math.max(3, h) + "%", top: ms >= 0 ? (50 - h) + "%" : "50%" } })
         ]));
       });

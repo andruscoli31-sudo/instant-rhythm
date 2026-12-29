@@ -19,6 +19,15 @@ jobs:
           cmp index.html app/src/main/assets/index.html
           cmp xlsx.full.min.js app/src/main/assets/xlsx.full.min.js
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Controlla che la pagina sia aggiornata e prova la valutazione dei tocchi
+        run: |
+          node strumenti/costruisci.mjs --verifica
+          node --test test/*.mjs
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

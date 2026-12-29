@@ -21,8 +21,8 @@
 .guida-ok:focus-visible { outline: 3px solid var(--gc); outline-offset: 3px; }
 @media (orientation: landscape) and (max-height: 600px) {
   .guida-scorri { display: grid; grid-template-columns: 42% 1fr; }
-  .guida-scena { border-radius: 0 28px 28px 0; position: sticky; top: 0; display: flex; align-items: center; min-height: 100%; box-sizing: border-box; }
-  .guida-scena svg { max-height: 80vh; }
+  .guida-scena { border-radius: 0 28px 28px 0; position: sticky; top: 0; align-self: start; display: flex; align-items: center; height: calc(100vh - 80px); padding: 10px 14px; box-sizing: border-box; }
+  .guida-scena svg { max-height: 100%; }
   .guida-corpo { padding-top: 14px; }
 }
 /* Scena: un giro dura 4 s, un battito al secondo */
@@ -33,7 +33,7 @@
 @keyframes gs-mano { 0% { transform: translateY(0); } 40%, 72% { transform: translateY(var(--su, 14px)); } 100% { transform: translateY(0); } }
 .gs-mano.lenta { animation-name: gs-mano2; }
 @keyframes gs-mano2 { 0% { transform: translateY(0); } 20%, 86% { transform: translateY(16px); } 100% { transform: translateY(0); } }
-.gs-onda { fill: #2e7d32; opacity: 0; animation: gs-onda var(--p, 1s) linear infinite; animation-delay: var(--d, 0s); }
+.gs-onda { mix-blend-mode: multiply; fill: #4fc35a; opacity: 0; animation: gs-onda var(--p, 1s) linear infinite; animation-delay: var(--d, 0s); }
 @keyframes gs-onda { 0% { opacity: .95; } 30% { opacity: .75; } 36%, 100% { opacity: 0; } }
 .gs-onda.lenta { animation-name: gs-onda2; }
 @keyframes gs-onda2 { 0% { opacity: .95; } 14% { opacity: .75; } 18%, 100% { opacity: 0; } }

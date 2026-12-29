@@ -476,7 +476,7 @@
   // ---------- Rendering ----------
   function render() {
     const scorri = [".overview", ".pag-corpo", ".modal"].map(q => { const n = root.querySelector(q); return n ? n.scrollTop : 0; });
-    const primaDi = root.querySelector(".pagina"), eraPagina = primaDi && primaDi.dataset.pagina, eraFinestra = !!root.querySelector(".modal");
+    const primaDi = root.querySelector(".pagina"), eraPagina = primaDi && primaDi.dataset.pagina, dialogo = root.querySelector(".modal"), eraFinestra = dialogo && dialogo.dataset.finestra, finestra = overlay && overlay.type + (overlay.id || "");
     root.innerHTML = "";
     root.appendChild(expanded ? renderDetail() : renderOverview());
     if (pagine.length) root.appendChild(renderPagina());
@@ -485,9 +485,9 @@
     const ripristina = (q, i, ok) => { const n = root.querySelector(q); if (n && ok) n.scrollTop = scorri[i]; };
     ripristina(".overview", 0, true);
     ripristina(".pag-corpo", 1, eraPagina === pagine[pagine.length - 1]);
-    ripristina(".modal", 2, eraFinestra);
+    ripristina(".modal", 2, eraFinestra === finestra);
     const nuova = pagine[pagine.length - 1];
-    if (overlay && !eraFinestra) { const h = root.querySelector(".modal h3"); if (h) h.focus(); }
+    if (overlay && (eraFinestra !== finestra || document.activeElement === document.body)) { const h = root.querySelector(".modal h3"); if (h) h.focus({ preventScroll: eraFinestra === finestra }); }
     else if (nuova && !overlay && eraPagina !== nuova) root.querySelector(".pagina h1").focus();
     segnaPasso();
     if (!expanded) updateResults();
@@ -777,7 +777,7 @@
     else if (t === "rename") content = renameModal(overlay.id, overlay.back, overlay.da);
     else if (t === "newfolder") content = newFolderModal(close);
     if (!content) { overlay = null; return; }
-    content.setAttribute("role", "dialog"); content.setAttribute("aria-modal", "true");
+    content.dataset.finestra = overlay.type + (overlay.id || ""); content.setAttribute("role", "dialog"); content.setAttribute("aria-modal", "true");
     const h = content.querySelector("h3");
     if (h) { h.tabIndex = -1; content.setAttribute("aria-label", h.textContent); }
     bg.addEventListener("keydown", e => {
@@ -924,7 +924,7 @@
     r.values.forEach((v, i) => box.appendChild(kv((i + 1) + ".", fmt(v, dec))));
 
     box.appendChild(el("div", { class: "lbl", text: "Cartella" }));
-    box.appendChild(el("select", { class: "sel", onchange: e => { setSessionFolder(id, e.target.value || null); render(); } }, [
+    box.appendChild(el("select", { class: "sel", "aria-label": "Cartella della sessione", onchange: e => { setSessionFolder(id, e.target.value || null); render(); } }, [
       el("option", { value: "", text: "Nessuna cartella", selected: !r.folderId }),
       ...folders.map(f => el("option", { value: f.id, text: f.name, selected: r.folderId === f.id }))
     ]));
