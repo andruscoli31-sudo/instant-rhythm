@@ -30,6 +30,16 @@ La pagina dell'app è in `app/src/main/assets/index.html`.
 Settings → Pages → Source: **Deploy from a branch**, branch `main`, cartella `/ (root)`.
 Indirizzo: `https://andruscoli31-sudo.github.io/instant-rhythm/`.
 
+## Numero e nome di ogni aggiornamento
+
+Ogni aggiornamento ha un numero e un nome (es. **1.3 Risonanza**), mostrati in fondo alla schermata iniziale e nel titolo della Release.
+A ogni aggiornamento:
+
+1. in `index.html` aggiungi una voce in cima all'elenco `VERSIONS` (numero, nome, data, novità);
+2. in `app/build.gradle.kts` metti lo stesso numero in `versionName` e aumenta `versionCode` di 1.
+
+La compilazione si ferma se i due numeri sono diversi.
+
 ## Aggiornare l'app
 
 Modifica `index.html`, copialo in `app/src/main/assets/index.html` e fai push su `main`: APK e link web si aggiornano da soli.

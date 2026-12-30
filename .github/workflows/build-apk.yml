@@ -19,6 +19,15 @@ jobs:
           cmp index.html app/src/main/assets/index.html
           cmp xlsx.full.min.js app/src/main/assets/xlsx.full.min.js
 
+      - name: Legge numero e nome della versione
+        id: versione
+        run: |
+          riga=$(grep -m1 -E '^ *\{ n: "[0-9.]+", name: "' index.html)
+          numero=$(echo "$riga" | sed -E 's/.*\{ n: "([^"]+)".*/\1/')
+          nome=$(echo "$riga" | sed -E 's/.* name: "([^"]+)".*/\1/')
+          grep -q "versionName = \"$numero\"" app/build.gradle.kts || { echo "versionName diverso da $numero (index.html)"; exit 1; }
+          echo "titolo=$numero $nome" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -47,7 +56,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Instant Rhythm ${{ github.run_number }}
+          name: Instant Rhythm ${{ steps.versione.outputs.titolo }} (build ${{ github.run_number }})
           body: |
             - app-debug.apk: da installare a mano sul telefono (prove).
             - instant-rhythm-play-NON-FIRMATO.aab: bundle per Google Play, da firmare con la chiave di caricamento prima di caricarlo.
